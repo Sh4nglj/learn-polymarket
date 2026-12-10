@@ -19,7 +19,9 @@ from polyarb.strategies.negrisk import (
 from polyarb.strategies.quant_intro import (
     KellyResult,
     MarketMakingSimResult,
+    compute_skewed_quotes,
     kelly_binary_bet,
+    simulate_inventory_skew_market_maker,
     simulate_naive_market_maker,
 )
 
@@ -36,6 +38,8 @@ __all__ = [
     "detect_logical_arbs",
     "KellyResult",
     "MarketMakingSimResult",
+    "compute_skewed_quotes",
     "kelly_binary_bet",
+    "simulate_inventory_skew_market_maker",
     "simulate_naive_market_maker",
 ]

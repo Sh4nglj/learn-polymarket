@@ -110,11 +110,32 @@ class MarketMakingSimResult:
 
 
 """
+计算带线性库存偏斜（Inventory Skew）的双边做市报价 (bid, ask)。
+
+核心直觉（Avellaneda-Stoikov 模型的极简线性版本）：
+- 先计算“保留中枢价”：reservation_price = fair_price - skew_per_share * inventory。
+- 当净库存 inventory > 0（手里囤了太多货）时，整体把买价和卖价一起往下压：
+  买价更低（少接新货）、卖价更便宜（吸引市场把货买走），自动把库存拉回 0 附近。
+- 当净库存 inventory < 0（卖超了太多货）时，整体把报价往上抬，鼓励把空头补回来。
+"""
+def compute_skewed_quotes(
+    fair_price: float,
+    half_spread: float,
+    inventory: float,
+    skew_per_share: float = 0.0,
+) -> tuple[float, float]:
+    reservation_price = fair_price - skew_per_share * inventory
+    bid = min(0.98, max(0.01, reservation_price - half_spread))
+    ask = max(bid + 0.01, min(0.99, reservation_price + half_spread))
+    return bid, ask
+
+
+"""
 运行极简做市仿真，直观演示：点差收益 vs 逆向选择（Adverse Selection）与库存风险。
 
 每一步：
-- 做市商围绕当前认知价 fair 挂买单 (fair - half_spread) 和卖单 (fair + half_spread)。
-- 若来的是【噪声交易者】：50% 买、50% 卖，按你的挂单价成交，你稳赚 half_spread。
+- 做市商围绕保留中枢价 (fair - inventory_skew_per_share * inventory) 挂双边买单和卖单。
+- 若来的是【噪声交易者】：当未开启偏斜时 50% 买、50% 卖；开启偏斜后，报价更便宜的一侧更容易被成交，从而自动消化库存。
 - 若来的是【知情交易者】：先一步知道真实概率跳变 ±news_jump_size，会在撤单前瞬间扫光旧挂单，随后公允价更新。
 """
 def simulate_naive_market_maker(
@@ -125,6 +146,7 @@ def simulate_naive_market_maker(
     news_jump_size: float = 0.08,
     steps: int = 200,
     seed: int = 42,
+    inventory_skew_per_share: float = 0.0,
 ) -> MarketMakingSimResult:
     rng = random.Random(seed)
     fair = initial_fair_prob
@@ -136,8 +158,12 @@ def simulate_naive_market_maker(
     adverse_loss = 0.0
 
     for _ in range(steps):
-        bid = max(0.01, fair - half_spread)
-        ask = min(0.99, fair + half_spread)
+        bid, ask = compute_skewed_quotes(
+            fair_price=fair,
+            half_spread=half_spread,
+            inventory=inventory,
+            skew_per_share=inventory_skew_per_share,
+        )
 
         if rng.random() < informed_flow_prob:
             # 知情交易者登场：公允价值先跳变，你的旧挂单来不及撤而被瞬间打穿
@@ -157,8 +183,14 @@ def simulate_naive_market_maker(
                 informed_fills += 1
             fair = new_fair
         else:
-            # 普通噪声交易者：随机撞到你的买盘或卖盘，让你赚到半个价差
-            if rng.random() < 0.5:
+            # 普通噪声交易者：未偏斜时 50/50 撞双边；有偏斜时，降价侧（如库存过多时压低的 ask）更易成交
+            skew_shift = inventory_skew_per_share * inventory
+            if skew_shift != 0.0 and half_spread > 0:
+                p_hit_bid = min(0.90, max(0.10, 0.5 - skew_shift / (2.0 * half_spread)))
+            else:
+                p_hit_bid = 0.5
+
+            if rng.random() < p_hit_bid:
                 # 对方卖给你（撞到 bid）
                 cash -= bid * order_size
                 inventory += order_size
@@ -189,4 +221,32 @@ def simulate_naive_market_maker(
         net_edge_usd=net_edge,
         inventory_drift_pnl_usd=inventory_drift,
         mark_to_market_pnl_usd=mtm_pnl,
+    )
+
+
+"""
+带线性库存偏斜（Inventory Skew）的做市对照仿真入口。
+
+与 `simulate_naive_market_maker` 使用完全相同的随机种子与市场路径，
+区别在于启用 `inventory_skew_per_share` 动态偏移买卖报价中枢，演示库存均值回归与漂移风险收窄效果。
+"""
+def simulate_inventory_skew_market_maker(
+    initial_fair_prob: float = 0.50,
+    half_spread: float = 0.02,
+    order_size: float = 10.0,
+    informed_flow_prob: float = 0.12,
+    news_jump_size: float = 0.08,
+    steps: int = 200,
+    seed: int = 42,
+    inventory_skew_per_share: float = 0.0005,
+) -> MarketMakingSimResult:
+    return simulate_naive_market_maker(
+        initial_fair_prob=initial_fair_prob,
+        half_spread=half_spread,
+        order_size=order_size,
+        informed_flow_prob=informed_flow_prob,
+        news_jump_size=news_jump_size,
+        steps=steps,
+        seed=seed,
+        inventory_skew_per_share=inventory_skew_per_share,
     )

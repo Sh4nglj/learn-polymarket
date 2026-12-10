@@ -31,6 +31,7 @@ from polyarb.engine import (
     LegRiskConfig,
     PaperAccount,
     ReplayEngine,
+    build_effective_orderbook,
     run_leg_risk_monte_carlo,
     simulate_market_order,
 )
@@ -41,6 +42,7 @@ from polyarb.strategies import (
     kelly_binary_bet,
     scan_binary_markets,
     scan_negrisk_events,
+    simulate_inventory_skew_market_maker,
     simulate_naive_market_maker,
 )
 
@@ -175,14 +177,16 @@ def demo(
         )
 
 
-# 查看单个代币的 L2 订单簿，并模拟吃单计算 VWAP 滑点
+# 查看单个代币的 L2 订单簿，并模拟吃单计算 VWAP 滑点（可选叠加互补盘口合成深度）
 @app.command()
 def book(
     token_id: str = typer.Option("tok_fomc_yes", help="查看的 token_id（默认使用离线样本 tok_fomc_yes）"),
     live: bool = typer.Option(False, help="是否从 Polymarket CLOB 公开 API 拉取真实实时盘口"),
     buy_shares: float = typer.Option(70.0, help="模拟主动买入的份数，用来演示 L2 逐档吃单与 VWAP 滑点"),
+    mirror: bool = typer.Option(False, help="是否叠加互补代币（YES/NO 镜像）展示有效合成盘口深度"),
     proxy: Optional[str] = typer.Option(None, help="可选 HTTP 代理，如 http://127.0.0.1:7890"),
 ) -> None:
+    dataset = None
     # 1. 根据 --live 开关决定从真实 CLOB API 拉盘口，还是读取本地离线样本
     if live:
         client = ClobRestClient(proxy=proxy)
@@ -219,6 +223,36 @@ def book(
             title="L2 吃单滑点诊断",
         )
     )
+
+    # 3. 可选：叠加互补盘口（YES/NO 镜像）演示有效合成深度（Effective Depth）
+    if mirror:
+        if live or dataset is None:
+            console.print("[yellow]提示：--mirror 合成深度演示当前仅支持离线样本模式（去掉 --live）。[/yellow]")
+            return
+        complement_id = None
+        for m in dataset.markets_by_id.values():
+            if m.yes_token_id == token_id:
+                complement_id = m.no_token_id
+                break
+            if m.no_token_id == token_id:
+                complement_id = m.yes_token_id
+                break
+        if complement_id is None or complement_id not in dataset.books:
+            console.print(f"[yellow]离线样本中未找到 {token_id} 对应的互补代币盘口。[/yellow]")
+            return
+
+        effective = build_effective_orderbook(ob, dataset.books[complement_id])
+        eff_fill = simulate_market_order(effective, Side.BUY, buy_shares)
+        console.print(_render_orderbook_table(effective, label=f"{token_id} + 镜像({complement_id}) 合成盘口"))
+        console.print(
+            Panel(
+                f"叠加互补盘口 [cyan]{complement_id}[/cyan] 镜像深度后：\n"
+                f"- 原始卖盘总深度：{ob.total_ask_size:.1f} 份 → 合成卖盘总深度：[bold green]{effective.total_ask_size:.1f}[/bold green] 份\n"
+                f"- 原始买入 {buy_shares:.1f} 份 VWAP：[yellow]${fill.vwap:.4f}[/yellow] → "
+                f"合成盘口 VWAP：[bold magenta]${eff_fill.vwap:.4f}[/bold magenta]",
+                title="互补订单簿合成深度对比（Effective Depth / Mirror Orderbook）",
+            )
+        )
 
 
 # 连接 Polymarket 公开只读 API 扫描真实市场套利机会（零钱包、零下单风险）
@@ -419,34 +453,49 @@ def kelly(
     )
 
 
-# 运行极简做市仿真，对比“平静市场”与“新闻频发市场”的逆向选择冲击
+# 运行极简做市仿真，对比“平静市场”、“新闻频发市场”与“启用库存偏斜报价”的逆向选择与库存风险
 @app.command(name="mm-sim")
 def mm_sim(
     half_spread: float = typer.Option(0.02, help="单边挂单半价差（如 0.02 表示买卖价差共 4 美分）"),
     informed_prob: float = typer.Option(0.15, help="知情交易者出现概率（越高说明逆向选择越惨烈）"),
     steps: int = typer.Option(200, help="仿真步数"),
+    skew: float = typer.Option(0.0005, help="库存偏斜系数 k（每持仓 1 份偏移报价中枢 k 美元）"),
 ) -> None:
-    # 用相同随机种子运行两组对照实验：低知情单比例 (2%) vs 高知情单比例 (默认 15%)
+    # 用相同随机种子运行三组对照实验：平静对称 vs 新闻频发对称 vs 新闻频发 + 线性库存偏斜
     calm = simulate_naive_market_maker(half_spread=half_spread, informed_flow_prob=0.02, steps=steps, seed=42)
     toxic = simulate_naive_market_maker(half_spread=half_spread, informed_flow_prob=informed_prob, steps=steps, seed=42)
+    skewed = simulate_inventory_skew_market_maker(
+        half_spread=half_spread,
+        informed_flow_prob=informed_prob,
+        steps=steps,
+        seed=42,
+        inventory_skew_per_share=skew,
+    )
 
-    table = Table(title="极简做市（Market Making）仿真：点差毛利 vs 逆向选择 vs 库存运气")
-    table.add_column("市场环境")
+    table = Table(title="极简做市（Market Making）仿真：点差毛利 vs 逆向选择 vs 库存偏斜")
+    table.add_column("市场环境 / 报价模式")
     table.add_column("噪声单", justify="right", style="green")
     table.add_column("知情单", justify="right", style="red")
+    table.add_column("期末净库存", justify="right", style="cyan")
     table.add_column("点差毛利", justify="right", style="green")
     table.add_column("逆向选择损失", justify="right", style="red")
     table.add_column("纯交易净边际", justify="right")
     table.add_column("库存漂移(运气)", justify="right", style="dim")
     table.add_column("总盯市盈亏", justify="right")
 
-    for name, r in [("平静市场 (2% 知情单)", calm), (f"新闻频发 ({informed_prob*100:.0f}% 知情单)", toxic)]:
+    rows = [
+        ("平静市场 (2% 知情单 · 对称)", calm),
+        (f"新闻频发 ({informed_prob*100:.0f}% 知情单 · 对称)", toxic),
+        (f"新闻频发 ({informed_prob*100:.0f}% 知情单 · 偏斜 k={skew})", skewed),
+    ]
+    for name, r in rows:
         edge_c = "bold green" if r.net_edge_usd >= 0 else "bold red"
         mtm_c = "green" if r.mark_to_market_pnl_usd >= 0 else "red"
         table.add_row(
             name,
             str(r.noise_fills),
             str(r.informed_fills),
+            f"{r.ending_inventory:+.0f}",
             f"+${r.gross_spread_earned_usd:.2f}",
             f"-${r.adverse_selection_loss_usd:.2f}",
             f"[{edge_c}]${r.net_edge_usd:+.2f}[/{edge_c}]",
@@ -455,7 +504,7 @@ def mm_sim(
         )
     console.print(table)
     console.print(
-        "[dim]提示：重点看【纯交易净边际 = 点差毛利 - 逆向选择损失】；【库存漂移】是未对冲库存随行情随机波动带来的运气，长期期望为 0 且风险巨大！[/dim]"
+        "[dim]提示：重点观察【纯交易净边际】与【期末净库存】——开启线性库存偏斜（mid - k*inv）可主动把失衡库存拉回 0 附近！[/dim]"
     )
 
 

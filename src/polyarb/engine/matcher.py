@@ -242,3 +242,49 @@ def max_profitable_shares_for_sell_bundle(
 
     fills = [simulate_market_order(b, Side.SELL, optimal_shares, fees) for b in books]
     return optimal_shares, fills
+
+
+"""
+将互补代币（如 YES 与 NO）的两个订单簿合成为主代币的“有效合成订单簿”（Effective / Mirror Orderbook）。
+
+核心经济等价关系（见第 01 课）：
+- 想买主代币（消耗主代币 Asks）：既可以直接吃主代币卖盘 `primary.asks @ p`，
+  也可以与互补代币的买盘 `complement.bids @ q` 凑齐 $1.00 铸造（Split），等价于以 `1 - q` 买到主代币。
+- 想卖主代币（消耗主代币 Bids）：既可以直接卖给主代币买盘 `primary.bids @ p`，
+  也可以吃掉互补代币的卖盘 `complement.asks @ q` 后合并（Merge）换回 $1.00，等价于以 `1 - q` 卖掉主代币。
+
+本函数为纯只读计算，不修改传入的原始 OrderBook，并将同价位（保留 6 位小数）的原始深度与镜像深度相加合并。
+"""
+def build_effective_orderbook(
+    primary_book: OrderBook,
+    complement_book: OrderBook,
+) -> OrderBook:
+    merged_bids: dict[float, float] = {}
+    merged_asks: dict[float, float] = {}
+
+    # 1. 保留主代币自身的买盘与卖盘深度
+    for lv in primary_book.bids:
+        p = round(lv.price, 6)
+        merged_bids[p] = merged_bids.get(p, 0.0) + lv.size
+    for lv in primary_book.asks:
+        p = round(lv.price, 6)
+        merged_asks[p] = merged_asks.get(p, 0.0) + lv.size
+
+    # 2. 叠加互补代币的镜像深度：NO 卖盘 @ q -> 等价 YES 买盘 @ (1 - q)；NO 买盘 @ q -> 等价 YES 卖盘 @ (1 - q)
+    for lv in complement_book.asks:
+        mirrored_price = round(1.0 - lv.price, 6)
+        if 0.0 <= mirrored_price <= 1.0:
+            merged_bids[mirrored_price] = merged_bids.get(mirrored_price, 0.0) + lv.size
+
+    for lv in complement_book.bids:
+        mirrored_price = round(1.0 - lv.price, 6)
+        if 0.0 <= mirrored_price <= 1.0:
+            merged_asks[mirrored_price] = merged_asks.get(mirrored_price, 0.0) + lv.size
+
+    # 3. 构造新的 OrderBook，由 Pydantic field_validator 自动完成降序买盘 / 升序卖盘排序
+    return OrderBook(
+        token_id=primary_book.token_id,
+        bids=[PriceLevel(price=p, size=s) for p, s in merged_bids.items() if s > 0],
+        asks=[PriceLevel(price=p, size=s) for p, s in merged_asks.items() if s > 0],
+        timestamp=max(primary_book.timestamp, complement_book.timestamp),
+    )

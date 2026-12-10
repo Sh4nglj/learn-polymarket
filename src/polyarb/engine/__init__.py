@@ -4,6 +4,7 @@ from polyarb.engine.fees import FeeModel, FeeMode, annualize_return
 from polyarb.engine.leg_risk import LegRiskConfig, LegRiskOutcome, MonteCarloSummary, run_leg_risk_monte_carlo, simulate_leg_risk_execution
 from polyarb.engine.matcher import (
     FillResult,
+    build_effective_orderbook,
     max_profitable_shares_for_buy_bundle,
     max_profitable_shares_for_sell_bundle,
     simulate_market_order,
@@ -15,6 +16,7 @@ __all__ = [
     "FeeMode",
     "annualize_return",
     "FillResult",
+    "build_effective_orderbook",
     "simulate_market_order",
     "max_profitable_shares_for_buy_bundle",
     "max_profitable_shares_for_sell_bundle",

@@ -8,6 +8,7 @@ from polyarb.engine import (
     FeeMode,
     FeeModel,
     annualize_return,
+    build_effective_orderbook,
     max_profitable_shares_for_buy_bundle,
     max_profitable_shares_for_sell_bundle,
     simulate_market_order,
@@ -91,3 +92,35 @@ def test_multi_book_buy_and_sell_bundle_sweep() -> None:
     assert sell_q == pytest.approx(80.0)
     gross_sell_profit = sum(f.total_notional_usd for f in sell_fills) - 80.0
     assert gross_sell_profit == pytest.approx(2.80)
+
+
+def test_build_effective_orderbook_mirrors_and_merges_levels() -> None:
+    yes = OrderBook.from_raw_levels(
+        token_id="tok_yes",
+        raw_bids=[{"price": 0.44, "size": 30}],
+        raw_asks=[{"price": 0.48, "size": 40}, {"price": 0.52, "size": 50}],
+    )
+    no = OrderBook.from_raw_levels(
+        token_id="tok_no",
+        # NO bid @ 0.52 -> 镜像 YES ask @ 0.48（与原 0.48 合并为 65 份）；NO bid @ 0.54 -> 镜像 YES ask @ 0.46（成为新卖一）
+        raw_bids=[{"price": 0.54, "size": 20}, {"price": 0.52, "size": 25}],
+        # NO ask @ 0.55 -> 镜像 YES bid @ 0.45（成为新买一）
+        raw_asks=[{"price": 0.55, "size": 35}],
+    )
+    effective = build_effective_orderbook(yes, no)
+
+    assert effective.token_id == "tok_yes"
+    assert effective.best_bid == pytest.approx(0.45)
+    assert effective.best_ask == pytest.approx(0.46)
+    assert [(lv.price, lv.size) for lv in effective.asks] == [
+        (0.46, 20.0),
+        (0.48, 65.0),
+        (0.52, 50.0),
+    ]
+    assert [(lv.price, lv.size) for lv in effective.bids] == [
+        (0.45, 35.0),
+        (0.44, 30.0),
+    ]
+    # 纯只读验证：不得修改原始盘口对象
+    assert yes.best_ask == pytest.approx(0.48)
+    assert no.best_bid == pytest.approx(0.54)

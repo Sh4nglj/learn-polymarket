@@ -8,12 +8,14 @@ from polyarb.engine import FeeMode, FeeModel, LegRiskConfig, run_leg_risk_monte_
 from polyarb.fixtures import load_offline_dataset
 from polyarb.models import BinaryMarket, NegRiskEvent, OrderBook
 from polyarb.strategies import (
+    compute_skewed_quotes,
     detect_logical_arbs,
     detect_negrisk_long_all_yes,
     detect_negrisk_short_all_yes,
     kelly_binary_bet,
     scan_binary_markets,
     scan_negrisk_events,
+    simulate_inventory_skew_market_maker,
     simulate_naive_market_maker,
 )
 
@@ -110,3 +112,25 @@ def test_kelly_and_market_maker_sim() -> None:
     assert calm.net_edge_usd > toxic.net_edge_usd
     assert toxic.adverse_selection_loss_usd > calm.adverse_selection_loss_usd
     assert calm.net_edge_usd + calm.inventory_drift_pnl_usd == pytest.approx(calm.mark_to_market_pnl_usd)
+
+
+def test_inventory_skew_quotes_and_control() -> None:
+    # 持有净多头时，整体下压报价中枢；持有净空头时，整体上抬报价中枢
+    bid_long, ask_long = compute_skewed_quotes(fair_price=0.50, half_spread=0.02, inventory=100.0, skew_per_share=0.0005)
+    assert bid_long == pytest.approx(0.43)
+    assert ask_long == pytest.approx(0.47)
+
+    bid_short, ask_short = compute_skewed_quotes(fair_price=0.50, half_spread=0.02, inventory=-100.0, skew_per_share=0.0005)
+    assert bid_short == pytest.approx(0.53)
+    assert ask_short == pytest.approx(0.57)
+
+    # 同样随机种子下，启用库存偏斜应显著收窄期末净库存绝对值，且保持盯市盈亏恒等式成立
+    naive = simulate_naive_market_maker(informed_flow_prob=0.10, steps=300, seed=42)
+    skewed = simulate_inventory_skew_market_maker(
+        informed_flow_prob=0.10,
+        steps=300,
+        seed=42,
+        inventory_skew_per_share=0.0005,
+    )
+    assert abs(skewed.ending_inventory) < abs(naive.ending_inventory)
+    assert skewed.net_edge_usd + skewed.inventory_drift_pnl_usd == pytest.approx(skewed.mark_to_market_pnl_usd)
