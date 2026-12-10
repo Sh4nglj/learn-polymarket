@@ -1,0 +1,17 @@
+{"type": "book_snapshot", "timestamp": "2026-12-09T10:00:00Z", "token_id": "tok_fomc_yes", "bids": [{"price": 0.49, "size": 80}], "asks": [{"price": 0.51, "size": 80}, {"price": 0.53, "size": 100}]}
+{"type": "book_snapshot", "timestamp": "2026-12-09T10:00:00Z", "token_id": "tok_fomc_no", "bids": [{"price": 0.48, "size": 80}], "asks": [{"price": 0.50, "size": 80}, {"price": 0.52, "size": 100}]}
+{"type": "book_snapshot", "timestamp": "2026-12-09T10:00:00Z", "token_id": "tok_starship_yes", "bids": [{"price": 0.59, "size": 90}], "asks": [{"price": 0.61, "size": 90}]}
+{"type": "book_snapshot", "timestamp": "2026-12-09T10:00:00Z", "token_id": "tok_starship_no", "bids": [{"price": 0.39, "size": 90}], "asks": [{"price": 0.41, "size": 90}]}
+{"type": "price_change", "timestamp": "2026-12-09T10:00:08Z", "token_id": "tok_fomc_yes", "side": "SELL", "price": 0.46, "size": 60}
+{"type": "price_change", "timestamp": "2026-12-09T10:00:10Z", "token_id": "tok_fomc_yes", "side": "SELL", "price": 0.46, "size": 0}
+{"type": "price_change", "timestamp": "2026-12-09T10:00:20Z", "token_id": "tok_starship_yes", "side": "BUY", "price": 0.64, "size": 70}
+{"type": "price_change", "timestamp": "2026-12-09T10:00:22Z", "token_id": "tok_starship_yes", "side": "BUY", "price": 0.64, "size": 0}
+{"type": "book_snapshot", "timestamp": "2026-12-09T10:00:30Z", "token_id": "tok_btc120_no", "bids": [{"price": 0.52, "size": 80}], "asks": [{"price": 0.54, "size": 70}, {"price": 0.57, "size": 100}]}
+{"type": "book_snapshot", "timestamp": "2026-12-09T10:00:30Z", "token_id": "tok_btc100_yes", "bids": [{"price": 0.40, "size": 80}], "asks": [{"price": 0.42, "size": 60}, {"price": 0.45, "size": 80}]}
+{"type": "price_change", "timestamp": "2026-12-09T10:00:33Z", "token_id": "tok_btc100_yes", "side": "SELL", "price": 0.42, "size": 0}
+{"type": "price_change", "timestamp": "2026-12-09T10:00:33Z", "token_id": "tok_btc100_yes", "side": "SELL", "price": 0.45, "size": 0}
+{"type": "price_change", "timestamp": "2026-12-09T10:00:33Z", "token_id": "tok_btc100_yes", "side": "SELL", "price": 0.48, "size": 90}
+{"type": "price_change", "timestamp": "2026-12-09T10:00:45Z", "token_id": "tok_fomc_no", "side": "SELL", "price": 0.45, "size": 90}
+{"type": "price_change", "timestamp": "2026-12-09T10:00:48Z", "token_id": "tok_fomc_no", "side": "SELL", "price": 0.45, "size": 0}
+{"type": "price_change", "timestamp": "2026-12-09T10:01:05Z", "token_id": "tok_fomc_yes", "side": "SELL", "price": 0.47, "size": 45}
+{"type": "price_change", "timestamp": "2026-12-09T10:01:08Z", "token_id": "tok_fomc_yes", "side": "SELL", "price": 0.47, "size": 0}

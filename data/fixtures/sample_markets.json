@@ -1,0 +1,257 @@
+{
+  "generated_at": "2026-12-09T00:00:00Z",
+  "binary_markets": [
+    {
+      "market_id": "fomc_rate_cut",
+      "question": "Will the Fed cut interest rates at the next FOMC meeting?",
+      "yes_token_id": "tok_fomc_yes",
+      "no_token_id": "tok_fomc_no",
+      "slug": "fed-cut-next-fomc",
+      "end_date": "2027-01-20T00:00:00Z",
+      "neg_risk": false,
+      "active": true,
+      "outcome_name": "Fed Cut"
+    },
+    {
+      "market_id": "starship_orbit_q2",
+      "question": "Will SpaceX Starship reach full orbit before Q2 ends?",
+      "yes_token_id": "tok_starship_yes",
+      "no_token_id": "tok_starship_no",
+      "slug": "starship-orbit-q2",
+      "end_date": "2027-06-30T00:00:00Z",
+      "neg_risk": false,
+      "active": true,
+      "outcome_name": "Starship Orbit"
+    },
+    {
+      "market_id": "btc_gt_120k",
+      "question": "Will BTC close above $120,000 on Dec 31?",
+      "yes_token_id": "tok_btc120_yes",
+      "no_token_id": "tok_btc120_no",
+      "slug": "btc-above-120k",
+      "end_date": "2026-12-31T23:59:00Z",
+      "neg_risk": false,
+      "active": true,
+      "outcome_name": "BTC > $120k"
+    },
+    {
+      "market_id": "btc_gt_100k",
+      "question": "Will BTC close above $100,000 on Dec 31?",
+      "yes_token_id": "tok_btc100_yes",
+      "no_token_id": "tok_btc100_no",
+      "slug": "btc-above-100k",
+      "end_date": "2026-12-31T23:59:00Z",
+      "neg_risk": false,
+      "active": true,
+      "outcome_name": "BTC > $100k"
+    },
+    {
+      "market_id": "team_east_champ",
+      "question": "Will Team East win the 2027 League Finals?",
+      "yes_token_id": "tok_east_yes",
+      "no_token_id": "tok_east_no",
+      "slug": "team-east-finals",
+      "end_date": "2027-05-15T00:00:00Z",
+      "neg_risk": false,
+      "active": true,
+      "outcome_name": "Team East"
+    },
+    {
+      "market_id": "team_west_champ",
+      "question": "Will Team West win the 2027 League Finals?",
+      "yes_token_id": "tok_west_yes",
+      "no_token_id": "tok_west_no",
+      "slug": "team-west-finals",
+      "end_date": "2027-05-15T00:00:00Z",
+      "neg_risk": false,
+      "active": true,
+      "outcome_name": "Team West"
+    }
+  ],
+  "negrisk_events": [
+    {
+      "event_id": "ev_2027_cup",
+      "title": "Who will win the 2027 Championship Cup?",
+      "slug": "2027-championship-cup",
+      "is_exhaustive": true,
+      "end_date": "2027-03-10T00:00:00Z",
+      "markets": [
+        {
+          "market_id": "cup_alpha",
+          "question": "Will Alpha win the 2027 Championship Cup?",
+          "yes_token_id": "tok_cup_alpha_yes",
+          "no_token_id": "tok_cup_alpha_no",
+          "neg_risk": true,
+          "active": true,
+          "event_id": "ev_2027_cup",
+          "event_title": "Who will win the 2027 Championship Cup?",
+          "outcome_name": "Alpha"
+        },
+        {
+          "market_id": "cup_beta",
+          "question": "Will Beta win the 2027 Championship Cup?",
+          "yes_token_id": "tok_cup_beta_yes",
+          "no_token_id": "tok_cup_beta_no",
+          "neg_risk": true,
+          "active": true,
+          "event_id": "ev_2027_cup",
+          "event_title": "Who will win the 2027 Championship Cup?",
+          "outcome_name": "Beta"
+        },
+        {
+          "market_id": "cup_gamma",
+          "question": "Will Gamma win the 2027 Championship Cup?",
+          "yes_token_id": "tok_cup_gamma_yes",
+          "no_token_id": "tok_cup_gamma_no",
+          "neg_risk": true,
+          "active": true,
+          "event_id": "ev_2027_cup",
+          "event_title": "Who will win the 2027 Championship Cup?",
+          "outcome_name": "Gamma"
+        },
+        {
+          "market_id": "cup_other",
+          "question": "Will Any Other Team win the 2027 Championship Cup?",
+          "yes_token_id": "tok_cup_other_yes",
+          "no_token_id": "tok_cup_other_no",
+          "neg_risk": true,
+          "active": true,
+          "event_id": "ev_2027_cup",
+          "event_title": "Who will win the 2027 Championship Cup?",
+          "outcome_name": "Other"
+        }
+      ]
+    }
+  ],
+  "orderbooks": {
+    "tok_fomc_yes": {
+      "bids": [
+        {"price": 0.44, "size": 60},
+        {"price": 0.42, "size": 120}
+      ],
+      "asks": [
+        {"price": 0.45, "size": 40},
+        {"price": 0.48, "size": 60},
+        {"price": 0.54, "size": 100}
+      ]
+    },
+    "tok_fomc_no": {
+      "bids": [
+        {"price": 0.49, "size": 70},
+        {"price": 0.47, "size": 100}
+      ],
+      "asks": [
+        {"price": 0.50, "size": 50},
+        {"price": 0.51, "size": 50},
+        {"price": 0.55, "size": 100}
+      ]
+    },
+    "tok_starship_yes": {
+      "bids": [
+        {"price": 0.64, "size": 80},
+        {"price": 0.60, "size": 100}
+      ],
+      "asks": [
+        {"price": 0.66, "size": 90}
+      ]
+    },
+    "tok_starship_no": {
+      "bids": [
+        {"price": 0.40, "size": 60},
+        {"price": 0.38, "size": 100}
+      ],
+      "asks": [
+        {"price": 0.42, "size": 90}
+      ]
+    },
+    "tok_btc120_yes": {
+      "bids": [{"price": 0.44, "size": 90}],
+      "asks": [{"price": 0.46, "size": 90}]
+    },
+    "tok_btc120_no": {
+      "bids": [{"price": 0.53, "size": 90}],
+      "asks": [
+        {"price": 0.55, "size": 80},
+        {"price": 0.58, "size": 100}
+      ]
+    },
+    "tok_btc100_yes": {
+      "bids": [{"price": 0.39, "size": 80}],
+      "asks": [
+        {"price": 0.41, "size": 60},
+        {"price": 0.44, "size": 50},
+        {"price": 0.49, "size": 100}
+      ]
+    },
+    "tok_btc100_no": {
+      "bids": [{"price": 0.58, "size": 80}],
+      "asks": [{"price": 0.60, "size": 80}]
+    },
+    "tok_east_yes": {
+      "bids": [{"price": 0.52, "size": 70}],
+      "asks": [{"price": 0.54, "size": 70}]
+    },
+    "tok_east_no": {
+      "bids": [{"price": 0.45, "size": 70}],
+      "asks": [
+        {"price": 0.47, "size": 50},
+        {"price": 0.51, "size": 100}
+      ]
+    },
+    "tok_west_yes": {
+      "bids": [{"price": 0.50, "size": 70}],
+      "asks": [{"price": 0.52, "size": 70}]
+    },
+    "tok_west_no": {
+      "bids": [{"price": 0.47, "size": 70}],
+      "asks": [
+        {"price": 0.49, "size": 60},
+        {"price": 0.52, "size": 100}
+      ]
+    },
+    "tok_cup_alpha_yes": {
+      "bids": [{"price": 0.40, "size": 120}],
+      "asks": [
+        {"price": 0.42, "size": 100},
+        {"price": 0.45, "size": 100}
+      ]
+    },
+    "tok_cup_alpha_no": {
+      "bids": [{"price": 0.57, "size": 100}],
+      "asks": [{"price": 0.60, "size": 100}]
+    },
+    "tok_cup_beta_yes": {
+      "bids": [{"price": 0.27, "size": 100}],
+      "asks": [
+        {"price": 0.28, "size": 80},
+        {"price": 0.30, "size": 100}
+      ]
+    },
+    "tok_cup_beta_no": {
+      "bids": [{"price": 0.71, "size": 100}],
+      "asks": [{"price": 0.73, "size": 100}]
+    },
+    "tok_cup_gamma_yes": {
+      "bids": [{"price": 0.16, "size": 40}],
+      "asks": [
+        {"price": 0.17, "size": 25},
+        {"price": 0.23, "size": 80}
+      ]
+    },
+    "tok_cup_gamma_no": {
+      "bids": [{"price": 0.82, "size": 50}],
+      "asks": [{"price": 0.84, "size": 50}]
+    },
+    "tok_cup_other_yes": {
+      "bids": [{"price": 0.07, "size": 150}],
+      "asks": [
+        {"price": 0.08, "size": 120},
+        {"price": 0.10, "size": 100}
+      ]
+    },
+    "tok_cup_other_no": {
+      "bids": [{"price": 0.91, "size": 120}],
+      "asks": [{"price": 0.93, "size": 120}]
+    }
+  }
+}

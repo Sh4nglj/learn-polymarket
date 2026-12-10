@@ -1,0 +1,20 @@
+# 跨市场逻辑约束声明式规则示例（配合 data/fixtures/sample_markets.json 使用）
+# 你可以复制本文件，把真实 Polymarket 市场的 market_id 填进来用于实盘只读扫描。
+
+rules:
+  - id: btc_year_end_ladder
+    kind: monotonic_ladder
+    description: "BTC 年底价格阶梯：突破 120k 逻辑上必然突破 100k，因此 P(BTC>120k) <= P(BTC>100k)"
+    # 按条件从严格到宽松排列（前面发生则后面必然发生）
+    ladder_market_ids:
+      - btc_gt_120k
+      - btc_gt_100k
+    oracle_note: "实盘请核对两个市场是否均以同一交易所（如 Binance BTC/USDT）及同一 UTC 截止时间为准。"
+
+  - id: championship_mutual_exclusion
+    kind: mutually_exclusive
+    description: "两个独立市场分别押注不同球队夺冠，逻辑上不可能同时为 YES"
+    exclusive_market_ids:
+      - team_east_champ
+      - team_west_champ
+    oracle_note: "请确认规则中没有联合冠军（Co-champions）条款，且两者指向同一赛季。"
