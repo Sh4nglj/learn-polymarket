@@ -51,13 +51,13 @@ uv run polyarb record --duration 30 --output data/recordings/live.jsonl
 | :--- | :--- | :--- | :--- |
 | [第 00 课](docs/lessons/00_finance_and_market_basics.md) | **零基础前置**：从买菜挂单看懂订单簿、买卖价差、滑点、套利与年化 | `models.py`, `engine/fees.py` | — |
 | [第 01 课](docs/lessons/01_polymarket_mechanics.md) | **Polymarket 核心机制**：二元合约、USDC、CTF Split/Merge 与互补订单簿 | `models.py` | [ex01_orderbook_vwap.py](exercises/ex01_orderbook_vwap.py) |
-| [第 02 课](docs/lessons/02_orderbook_l2_and_feeds.md) | **订单簿微结构与行情流**：L2 深度 VWAP、费率/APY、REST + WebSocket 盘口维护 | `engine/matcher.py`, `clients/` | [ex01_orderbook_vwap.py](exercises/ex01_orderbook_vwap.py) |
+| [第 02 课](docs/lessons/02_orderbook_l2_and_feeds.md) | **订单簿微结构与行情流**：L2 深度 VWAP、费率/APY、REST + WebSocket 盘口维护 | `engine/matcher.py`, `clients/` | [ex01_orderbook_vwap.py](exercises/ex01_orderbook_vwap.py), [ex07_orderbook_delta.py](exercises/ex07_orderbook_delta.py) |
 | [第 03 课](docs/lessons/03_binary_arbitrage.md) | **单市场无风险套利**：买齐 `YES+NO < $1` vs 铸造拆卖 `> $1` 与最优份数求解 | `strategies/binary.py` | [ex02_binary_arb.py](exercises/ex02_binary_arb.py) |
 | [第 04 课](docs/lessons/04_negrisk_arbitrage.md) | **多选一互斥套利（NegRisk）**：`sum(YES) < $1`、全买 NO、木桶效应与非穷尽陷阱 | `strategies/negrisk.py` | [ex03_negrisk_arb.py](exercises/ex03_negrisk_arb.py) |
 | [第 05 课](docs/lessons/05_logical_combinatorial_arb.md) | **跨市场逻辑套利**：阶梯单调性、蕴含/互斥超级复制组合与 UMA 预言机风险 | `strategies/logical.py` | [ex04_logical_arb.py](exercises/ex04_logical_arb.py) |
 | [第 06 课](docs/lessons/06_execution_kelly_mm.md) | **执行风险与量化进阶**：单腿风险（Leg Risk）、纸面回放、凯利公式与做市逆向选择 | `engine/leg_risk.py`, `engine/paper.py`, `strategies/quant_intro.py` | [ex05_leg_risk_ev.py](exercises/ex05_leg_risk_ev.py), [ex06_kelly_sizing.py](exercises/ex06_kelly_sizing.py) |
 
-随时查阅：[中英双语核心术语表（Glossary）](docs/glossary.md)。
+随时查阅：[中英双语核心术语表（Glossary）](docs/glossary.md) | [Python 语法导读（Python Primer）](docs/python_primer.md) | [进阶开源项目参考（Further Reading）](docs/further_reading.md)。
 
 ---
 
@@ -83,6 +83,8 @@ uv run pytest exercises/test_exercises.py -k ex01
 learn-polymarket/
 ├── docs/
 │   ├── glossary.md              # 分层中英双语金融 + Polymarket + 量化术语表
+│   ├── python_primer.md         # 阅读本项目与大型量化工程必备 Python 语法导读
+│   ├── further_reading.md       # 进阶开源项目参考与学习衔接路线
 │   └── lessons/                 # 00 ~ 06 零基础渐进式讲义
 ├── data/
 │   ├── fixtures/                # 内置离线市场盘口与回放流（零网络可跑）
@@ -94,6 +96,6 @@ learn-polymarket/
 │   ├── clients/                 # Gamma REST, CLOB REST, CLOB WebSocket 与录制器
 │   ├── engine/                  # L2 VWAP 撮合器、费率/APY、Leg Risk 与纸面回放引擎
 │   └── strategies/              # Binary, NegRisk, Logical 套利与 Kelly/MM 教学模块
-├── exercises/                   # 6 个核心算法 TODO 练手题 + pytest 自动判题
+├── exercises/                   # 7 个核心算法与状态机 TODO 练手题 + pytest 自动判题
 └── tests/                       # 主工程单元测试与端到端回放集成测试
 ```

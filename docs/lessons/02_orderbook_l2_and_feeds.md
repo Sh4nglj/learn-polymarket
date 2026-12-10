@@ -57,6 +57,8 @@ uv run polyarb demo --fee-mode polymarket_quadratic
 
 ## 3. 行情架构：REST 快照 + WebSocket 增量状态机
 
+> 阅读 `src/polyarb/clients/` 里的异步网络代码时，如对 `async/await`、`httpx.AsyncClient`、`websockets` 不熟悉，可随时对照 [Python 语法导读（Python Primer）](../python_primer.md)。
+
 Polymarket 提供两套公开只读接口（实现位于 `src/polyarb/clients/`）：
 
 ```text
@@ -79,16 +81,16 @@ Polymarket 提供两套公开只读接口（实现位于 `src/polyarb/clients/`�
 
 ---
 
-## 4. 动手练手第 1 关（Exercises）
+## 4. 动手练手第 1 关 & 第 7 关（Exercises）
 
-现在打开 [exercises/ex01_orderbook_vwap.py](../../exercises/ex01_orderbook_vwap.py)，亲手实现：
-1. `sort_and_build_book`（正确排序乱序的 bids/asks）
-2. `compute_buy_vwap`（沿卖盘逐档吃单计算 VWAP 滑点）
+现在打开以下两个关卡亲手实践本课内容：
+1. [exercises/ex01_orderbook_vwap.py](../../exercises/ex01_orderbook_vwap.py)：实现 `sort_orderbook_levels`（正确排序乱序的 bids/asks）与 `compute_buy_vwap`（沿卖盘逐档吃单计算 VWAP 滑点）。
+2. [exercises/ex07_orderbook_delta.py](../../exercises/ex07_orderbook_delta.py)：实现 `MiniOrderBookStore.apply_delta` 与 `apply_ws_message`（处理 WebSocket 心跳、全量覆盖、`price_change` 增量更新与 `size=0` 删档状态机）。
 
 完成后运行自动判题：
 
 ```bash
-uv run pytest exercises/test_exercises.py -k ex01
+uv run pytest exercises/test_exercises.py -k "ex01 or ex07"
 ```
 
 全部变绿后，进入 [第 03 课 · 单市场无风险套利](03_binary_arbitrage.md)！

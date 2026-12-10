@@ -35,7 +35,7 @@
 | **中央限价订单簿** | CLOB (Central Limit Order Book) | Polymarket 的链下高速撮合引擎（`clob.polymarket.com`），负责实时买卖匹配，成交后再上链结算。 |
 | **Gamma API** | Gamma Metadata API | Polymarket 的市场元数据目录接口（`gamma-api.polymarket.com`），用来查问题文本、截止日期和 `token_id`。 |
 | **条件代币框架** | CTF (Conditional Token Framework) | Gnosis 开发的智能合约标准。支持用 `$1 USDC` **铸造（Split）** 出 `1 YES + 1 NO`，或把 `1 YES + 1 NO` **合并（Merge）** 换回 `$1 USDC`。 |
-| **互补订单簿** | Complementary / Mirror Orderbook | 买 `YES @ $0.60` 在经济上完全等价于卖 `NO @ $0.40`。Polymarket 撮合引擎会跨 YES/NO 盘口撮合，所以正常市场很少长期出现 `ask(YES)+ask(NO)<1`。 |
+| **互补订单簿 / 有效合成深度** | Complementary / Mirror Orderbook & Effective Depth | 买 `YES @ $0.60` 在经济上完全等价于卖 `NO @ $0.40`。把 `YES` 原盘口与 `NO` 盘口按 `1 - p` 镜像叠加后的盘口称为**有效合成深度**；由于引擎会跨盘口撮合，正常市场很少长期出现 `ask(YES)+ask(NO)<1`。 |
 | **负风险多选一市场** | NegRisk (Negative Risk) | 多个互斥子选项共享一个事件（如冠军是谁），且允许通过 NegRisk 合约把某选项的 `NO` 转换为其他所有选项的 `YES` + USDC，提高资金效率。 |
 | **预言机 / 结算风险** | Oracle Risk (UMA Optimistic Oracle) | Polymarket 通过 UMA 去中心化预言机裁定事件结果。若市场规则措辞模糊或两个关联市场口径差 1 小时，看似无风险的套利也会爆雷。 |
 
@@ -53,3 +53,4 @@
 | **凯利公式** | Kelly Criterion | 已知胜率与赔率时，让长期复利增长最快的最优下注比例公式；二元市场中 `f* = (q - p) / (1 - p)`，实战常用半凯利 `0.5 f*`。 |
 | **做市商** | Market Maker (MM) | 同时在公允价上下两边挂买单和卖单的交易员，核心收入是赚取买卖价差（Spread）。 |
 | **逆向选择** | Adverse Selection / Toxic Flow | 做市商最大的天敌：当突发新闻让真实概率瞬间跳变时，消息更灵通的知情交易者会抢在你撤单前把你的旧挂单扫光，让你买在山顶或卖在地板。 |
+| **库存偏斜报价** | Inventory Skew | 做市商控制单边囤货风险的核心手段：按 `保留价 = mid - k × inventory` 偏移报价中枢，手里多头太多就整体降价促卖、少接新货，把净库存拉回 0 附近。 |

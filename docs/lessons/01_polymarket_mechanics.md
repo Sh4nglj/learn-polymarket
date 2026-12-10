@@ -54,6 +54,8 @@ CTF 合约只干两件极简但神奇的事：
 
 ## 3. 代码映射：看看 Polymarket 数据长什么样
 
+> 如果对源码中的 `BaseModel`、`Field`、`@field_validator`、`@property` 等 Python 语法不熟，可以先花 5 分钟翻阅 [Python 语法导读（Python Primer）](../python_primer.md)。
+
 打开 [src/polyarb/models.py](../../src/polyarb/models.py)，重点阅读这三个模型：
 - `PriceLevel`：单个挂单档位（`price` 在 `[0, 1]`，`size > 0`）。
 - `OrderBook`：包含 `bids`（强制降序）和 `asks`（强制升序），并提供 `best_bid`、`best_ask`、`spread`、`apply_delta`。
@@ -66,12 +68,15 @@ CTF 合约只干两件极简但神奇的事：
 
 ## 4. 实践验证
 
-对比查看同一个市场（美联储降息）的 YES 和 NO 盘口：
+对比查看同一个市场（美联储降息）的 YES 和 NO 盘口，并加上 `--mirror` 观察叠加互补盘口后的**有效合成深度（Effective Depth）**：
 
 ```bash
 uv run polyarb book --token-id tok_fomc_yes --buy-shares 40
 uv run polyarb book --token-id tok_fomc_no --buy-shares 40
+uv run polyarb book --token-id tok_fomc_yes --buy-shares 80 --mirror
 ```
+
+（合成逻辑参考 [src/polyarb/engine/matcher.py](../../src/polyarb/engine/matcher.py) 中的 `build_effective_orderbook`。）
 
 手工算一算：
 - `tok_fomc_yes` 卖一 = `$0.45`（40 份）
