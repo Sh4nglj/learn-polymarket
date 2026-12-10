@@ -1,4 +1,5 @@
-"""纸面模拟盘（Paper Trading Account）与 JSONL 行情回放引擎（Replay Engine）。
+"""
+纸面模拟盘（Paper Trading Account）与 JSONL 行情回放引擎（Replay Engine）。
 
 核心概念（量化回测基础）：
 - 现金（Cash） vs 锁定资金（Locked Capital）：
@@ -27,9 +28,8 @@ from polyarb.engine.leg_risk import LegRiskConfig, simulate_leg_risk_execution
 from polyarb.models import ArbOpportunity, OrderBook, Side
 
 
+# 单笔纸面模拟成交记录
 class PaperTradeRecord(BaseModel):
-    """单笔纸面模拟成交记录。"""
-
     timestamp: datetime
     strategy: str
     title: str
@@ -44,9 +44,8 @@ class PaperTradeRecord(BaseModel):
     note: str = ""
 
 
+# 纸面模拟盘 / 回放汇总战报
 class PaperReport(BaseModel):
-    """纸面模拟盘 / 回放汇总战报。"""
-
     initial_cash_usd: float
     ending_cash_usd: float
     locked_capital_usd: float
@@ -64,9 +63,8 @@ class PaperReport(BaseModel):
     trades: list[PaperTradeRecord] = []
 
 
+# 纸面模拟盘账户：零资金风险体验完整资金管理、锁仓与单腿风险
 class PaperAccount:
-    """纸面模拟盘账户：零资金风险体验完整资金管理、锁仓与单腿风险。"""
-
     def __init__(
         self,
         initial_cash_usd: float = 1000.0,
@@ -88,11 +86,12 @@ class PaperAccount:
         self._peak_equity = initial_cash_usd
         self._max_drawdown = 0.0
 
+    # 当前账户总权益 = 可用现金 + 锁仓本金 + 已锁定待结算保底利润
     @property
     def equity_usd(self) -> float:
-        """当前账户总权益 = 可用现金 + 锁仓本金 + 已锁定待结算保底利润。"""
         return self.cash_usd + self.locked_capital_usd + self.pending_guaranteed_profit_usd
 
+    # 每次资金变动后更新历史最高权益与最大回撤（Max Drawdown）
     def _update_drawdown(self) -> None:
         eq = self.equity_usd
         if eq > self._peak_equity:
@@ -102,30 +101,32 @@ class PaperAccount:
             if dd > self._max_drawdown:
                 self._max_drawdown = dd
 
+    # 按仓位上限和可用现金执行一笔模拟套利交易
     def execute(
         self,
         opportunity: ArbOpportunity,
         books: dict[str, OrderBook] | None = None,
     ) -> PaperTradeRecord | None:
-        """按仓位上限和可用现金执行一笔模拟套利交易。"""
+        # 单笔最多动用总权益的 max_allocation_per_trade_pct（默认 25%）；可用现金不足 $1 时跳过
         max_capital = self.equity_usd * self.max_allocation_per_trade_pct
         usable_capital = min(self.cash_usd, max_capital)
         if usable_capital < 1.0:
             self.skipped_insufficient_cash += 1
             return None
 
-        # 如果机会所需本金超过单笔上限，则按比例缩小份数（保守处理：假设滑点不更差）
+        # 如果机会所需本金超过单笔上限，则按比例缩小份数（保守假设滑点不更差）
         scale = 1.0
         if opportunity.capital_required_usd > usable_capital:
             scale = usable_capital / opportunity.capital_required_usd
 
+        # model_copy(update=...) 复制并局部修改 Pydantic 模型，避免污染原对象
         scaled_opp = opportunity.model_copy(
             update={
                 "shares": opportunity.shares * scale,
                 "capital_required_usd": opportunity.capital_required_usd * scale,
                 "guaranteed_payout_usd": opportunity.guaranteed_payout_usd * scale,
                 "total_fee_usd": opportunity.total_fee_usd * scale,
-                # Gas 是固定成本，不随份数缩小；但净利润按比例缩放后重算更准确
+                # Gas 是固定成本，不随份数缩小
                 "net_profit_usd": (opportunity.net_profit_usd + opportunity.gas_usd) * scale - opportunity.gas_usd,
                 "legs": [
                     leg.model_copy(update={"shares": leg.shares * scale, "fee_usd": leg.fee_usd * scale})
@@ -144,10 +145,12 @@ class PaperAccount:
             rng=self._rng,
         )
 
-        # 判断是否能立即回笼本金：
-        # 1) 单腿平仓止损（unwind）：立刻结算盈亏，本金即时退回现金
-        # 2) 开启 instant_merge 且该策略支持 CTF Split/Merge：即时回笼本金+利润
-        # 3) 否则资金锁仓直到事件结算（settle_all_locked）
+        """
+        判断是否能立即回笼本金：
+        1. 单腿平仓止损（unwind）：立刻结算盈亏，本金即时退回现金；
+        2. 开启 instant_merge 且该策略支持 CTF Split/Merge：即时回笼本金+利润；
+        3. 否则进入资金锁仓，待到期调用 settle_all_locked 时再连本带利释放。
+        """
         settled_now = (
             (not outcome.all_legs_filled and outcome.recovery_action == "unwind")
             or (self.instant_merge and scaled_opp.can_instant_merge)
@@ -179,15 +182,15 @@ class PaperAccount:
         self.trades.append(record)
         return record
 
+    # 模拟所有锁仓事件到期结算，释放锁仓本金与已锁定利润回现金
     def settle_all_locked(self) -> None:
-        """模拟所有锁仓事件到期结算，释放锁仓本金与已锁定利润回现金。"""
         self.cash_usd += self.locked_capital_usd + self.pending_guaranteed_profit_usd
         self.locked_capital_usd = 0.0
         self.pending_guaranteed_profit_usd = 0.0
         self._update_drawdown()
 
+    # 生成结构化战报
     def report(self, horizon_days: float | None = None) -> PaperReport:
-        """生成结构化战报。"""
         total_pnl = self.equity_usd - self.initial_cash_usd
         total_ret = total_pnl / self.initial_cash_usd if self.initial_cash_usd > 0 else 0.0
         full_fills = sum(1 for t in self.trades if t.all_legs_filled)
@@ -220,22 +223,22 @@ class PaperAccount:
         )
 
 
+"""
+JSONL 行情录制流回放引擎。
+
+每行 JSON 支持两种帧格式：
+1. `{"type": "book_snapshot", "timestamp": "...", "token_id": "...", "bids": [...], "asks": [...]}`
+2. `{"type": "price_change", "timestamp": "...", "token_id": "...", "side": "BUY"|"SELL", "price": 0.5, "size": 100}`
+"""
 @dataclass
 class ReplayEngine:
-    """JSONL 行情录制流回放引擎。
-
-    每行 JSON 支持两种帧格式：
-    1. `{"type": "book_snapshot", "timestamp": "...", "token_id": "...", "bids": [...], "asks": [...]}`
-    2. `{"type": "price_change", "timestamp": "...", "token_id": "...", "side": "BUY"|"SELL", "price": 0.5, "size": 100}`
-    """
-
     account: PaperAccount
     scanner: Callable[[dict[str, OrderBook], datetime], list[ArbOpportunity]]
     cooldown_seconds: float = 5.0
     _last_executed_at: dict[str, datetime] = field(default_factory=dict)
 
+    # 读取 JSONL 文件，按时间顺序重建盘口并驱动策略与模拟盘回放
     def replay_file(self, jsonl_path: str | Path, settle_at_end: bool = True) -> PaperReport:
-        """读取 JSONL 文件，按时间顺序重建盘口并驱动策略与模拟盘回放。"""
         books: dict[str, OrderBook] = {}
         first_ts: datetime | None = None
         last_ts: datetime | None = None
@@ -259,6 +262,7 @@ class ReplayEngine:
                 ev_type = event.get("type")
                 token_id = str(event["token_id"])
 
+                # 逐帧重建盘口：收到 snapshot 全量替换，收到 price_change 局部增量修改
                 if ev_type == "book_snapshot":
                     books[token_id] = OrderBook.from_raw_levels(
                         token_id=token_id,
@@ -279,7 +283,7 @@ class ReplayEngine:
                 else:
                     continue
 
-                # 每次盘口更新后触发扫描
+                # 每次盘口更新后触发扫描，并用 cooldown_seconds 防止同一条机会在连续多帧里被重复“刷单”
                 opportunities = self.scanner(books, ts)
                 for opp in opportunities:
                     key = f"{opp.strategy}:{opp.title}"
@@ -290,6 +294,7 @@ class ReplayEngine:
                     if rec is not None:
                         self._last_executed_at[key] = ts
 
+        # 回放结束后，可选择将所有尚未到期的锁仓头寸模拟结算，算出最终账户权益
         if settle_at_end:
             self.account.settle_all_locked()
 

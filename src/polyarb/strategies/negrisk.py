@@ -1,4 +1,5 @@
-"""多选一互斥市场套利（NegRisk Multi-Outcome Arbitrage）。
+"""
+多选一互斥市场套利（NegRisk Multi-Outcome Arbitrage）。
 
 核心公式（概率论的“互斥且穷尽事件”概率之和等于 1）：
     假设一个大事件有 N 个互斥且穷尽的子结果（例如候选人 A、B、C、Other），
@@ -40,6 +41,7 @@ def _days_until(end_date: datetime | None, now: datetime) -> float | None:
     return max(delta, 0.0) if delta > 0 else None
 
 
+# 检测 NegRisk 多选一事件的【全买 YES 套利（sum(ask(YES_i)) < $1）】
 def detect_negrisk_long_all_yes(
     event: NegRiskEvent,
     books: dict[str, OrderBook],
@@ -48,10 +50,10 @@ def detect_negrisk_long_all_yes(
     min_edge_per_share: float = 0.0,
     now: datetime | None = None,
 ) -> ArbOpportunity | None:
-    """检测 NegRisk 多选一事件的【全买 YES 套利（sum(ask(YES_i)) < $1）】。"""
     if len(event.markets) < 2:
         return None
 
+    # 收集所有子选项的 YES 订单簿；只要缺任一选项盘口或卖单，就不能算“买齐全部”
     yes_books: list[OrderBook] = []
     for mkt in event.markets:
         b = books.get(mkt.yes_token_id)
@@ -63,6 +65,7 @@ def detect_negrisk_long_all_yes(
     ts = now or datetime.now(timezone.utc)
     naive_edge = 1.0 - sum(b.best_ask for b in yes_books if b.best_ask is not None)
 
+    # N 条腿同步逐档撮合，最薄那条腿决定最大可做份数（木桶效应）
     shares, fills = max_profitable_shares_for_buy_bundle(
         books=yes_books,
         target_payout_per_share=1.0,
@@ -93,6 +96,7 @@ def detect_negrisk_long_all_yes(
     if len(event.markets) >= 4:
         warnings.append(f"组合包含 {len(event.markets)} 条腿，实盘并发下单的单腿失手风险（Leg Risk）显著上升。")
 
+    # zip(...) 把子市场与成交结果两两配对生成 TradeLeg 明细
     legs = [
         TradeLeg(
             token_id=mkt.yes_token_id,
@@ -127,6 +131,11 @@ def detect_negrisk_long_all_yes(
     )
 
 
+"""
+检测 NegRisk 多选一事件的【溢价全卖 YES / 等价全买 NO 套利（sum(bid(YES_i)) > $1）】。
+
+优先沿全部 N 个 NO 卖盘逐档买入（保底赔付 $(N-1)）；若样本仅含 YES 盘口，则按 Split 铸造全套后全卖 YES 模拟。
+"""
 def detect_negrisk_short_all_yes(
     event: NegRiskEvent,
     books: dict[str, OrderBook],
@@ -135,11 +144,6 @@ def detect_negrisk_short_all_yes(
     min_edge_per_share: float = 0.0,
     now: datetime | None = None,
 ) -> ArbOpportunity | None:
-    """检测 NegRisk 多选一事件的【溢价全卖 YES / 等价全买 NO 套利（sum(bid(YES_i)) > $1）】。
-
-    这里演示更直接的买齐全部 N 个 NO_i 方式（不需要提前持有 YES，只要准备 $(N - sum(bid)) 本金，
-    若盘口提供 NO 卖盘则直接沿 NO 的 asks 逐档撮合；若仅有 YES 盘口则利用 bid(YES) 对偶计算）。
-    """
     if len(event.markets) < 2:
         return None
 
@@ -147,11 +151,12 @@ def detect_negrisk_short_all_yes(
     ts = now or datetime.now(timezone.utc)
     n = len(event.markets)
 
-    # 优先使用真实的 NO 订单簿卖盘（买齐 N 个 NO，保底拿回 N-1 美元）
+    # 优先使用真实的 NO 订单簿卖盘（买齐 N 个 NO，到期恰好有 N-1 个 NO 胜出，保底拿回 N-1 美元）
     no_books = [books.get(mkt.no_token_id) for mkt in event.markets]
     if all(b is not None and b.best_ask is not None for b in no_books):
         valid_no_books = [b for b in no_books if b is not None]
         naive_edge = (n - 1.0) - sum(b.best_ask for b in valid_no_books if b.best_ask is not None)
+        # 注意 target_payout_per_share=float(n - 1)：每买齐 1 套 N 个 NO，保底赔付是 $(N-1)
         shares, fills = max_profitable_shares_for_buy_bundle(
             books=valid_no_books,
             target_payout_per_share=float(n - 1),
@@ -208,7 +213,7 @@ def detect_negrisk_short_all_yes(
             timestamp=ts,
         )
 
-    # 备选：如果样本里只有 YES 买盘，则按 Split 铸造全套后全卖 YES 模拟
+    # 备选分支：如果离线样本或盘口只抓到了 YES 买盘而缺 NO 卖盘，则按 Split 铸造全套后全卖 YES 模拟
     yes_books = [books.get(mkt.yes_token_id) for mkt in event.markets]
     if not all(b is not None and b.best_bid is not None for b in yes_books):
         return None
@@ -264,6 +269,7 @@ def detect_negrisk_short_all_yes(
     )
 
 
+# 批量扫描所有 NegRisk 多选一事件（按净利润降序）
 def scan_negrisk_events(
     events: list[NegRiskEvent],
     books: dict[str, OrderBook],
@@ -271,7 +277,6 @@ def scan_negrisk_events(
     min_profit_usd: float = 0.01,
     now: datetime | None = None,
 ) -> list[ArbOpportunity]:
-    """批量扫描所有 NegRisk 多选一事件。"""
     found: list[ArbOpportunity] = []
     for ev in events:
         long_opp = detect_negrisk_long_all_yes(

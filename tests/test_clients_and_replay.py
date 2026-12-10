@@ -1,4 +1,4 @@
-"""测试客户端解析、WebSocket 状态机录制、JSONL 回放引擎与 CLI 端到端冒烟。"""
+# 测试客户端解析、WebSocket 状态机录制、JSONL 回放引擎与 CLI 端到端冒烟
 
 from __future__ import annotations
 

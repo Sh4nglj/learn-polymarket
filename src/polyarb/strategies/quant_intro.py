@@ -1,4 +1,5 @@
-"""量化进阶入门：期望值（EV）、凯利公式（Kelly Criterion）与做市（Market Making）模拟器。
+"""
+量化进阶入门：期望值（EV）、凯利公式（Kelly Criterion）与做市（Market Making）模拟器。
 
 从“纯结构性无风险套利”迈向广义量化交易的两块敲门砖：
 1. 仓位管理（Position Sizing / Kelly Criterion）：
@@ -19,10 +20,9 @@ import random
 from dataclasses import dataclass
 
 
+# 二元事件合约的凯利仓位计算结果
 @dataclass(frozen=True)
 class KellyResult:
-    """二元事件合约的凯利仓位计算结果。"""
-
     true_prob: float               # 你估计的事件真实发生概率 q
     market_ask_price: float        # 市场当前卖一价 p
     ev_per_share: float            # 每份期望净利润 = q - p
@@ -34,6 +34,13 @@ class KellyResult:
     has_positive_edge: bool        # 是否存在正期望优势（q > p）
 
 
+"""
+计算二元预测市场合约的期望值（EV）与分数凯利最优仓位。
+
+推导过程（只需中学概率与求导）：
+买入一份价格为 p 的 YES，以概率 q 赢 (1 - p)、净赔率 b = (1 - p) / p，以概率 (1 - q) 亏 p。
+套入经典凯利公式 f* = (b*q - (1-q)) / b = (q - p) / (1 - p)。
+"""
 def kelly_binary_bet(
     true_prob: float,
     market_ask_price: float,
@@ -41,14 +48,7 @@ def kelly_binary_bet(
     kelly_multiplier: float = 0.5,
     max_position_pct: float = 0.25,
 ) -> KellyResult:
-    """计算二元预测市场合约的期望值（EV）与分数凯利最优仓位。
-
-    推导过程（只需中学概率与求导）：
-    买入一份价格为 p 的 YES：
-    - 以概率 q 赢，盈利 (1 - p)，净赔率 b = (1 - p) / p
-    - 以概率 (1 - q) 输，亏掉本金 p
-    套入经典凯利公式 f* = (b*q - (1-q)) / b = q - (1-q)/b = (q - p) / (1 - p)。
-    """
+    # 边界校验：市价必须在 (0, 1) 开区间内，避免 1 - p 除零或买在必输/必赢边界
     if not (0.0 < market_ask_price < 1.0):
         raise ValueError("market_ask_price 必须在 (0, 1) 之间")
     if not (0.0 <= true_prob <= 1.0):
@@ -61,6 +61,7 @@ def kelly_binary_bet(
     ev = true_prob - market_ask_price
     ev_roi = ev / market_ask_price
 
+    # 期望值为负或零（q <= p）时没有优势，空仓观望
     if ev <= 0:
         return KellyResult(
             true_prob=true_prob,
@@ -74,6 +75,7 @@ def kelly_binary_bet(
             has_positive_edge=False,
         )
 
+    # 乘以分数凯利折扣系数并用 max_position_pct 封顶保护
     full_kelly = (true_prob - market_ask_price) / (1.0 - market_ask_price)
     applied = min(full_kelly * kelly_multiplier, max_position_pct)
     stake = bankroll_usd * applied
@@ -92,10 +94,9 @@ def kelly_binary_bet(
     )
 
 
+# 简化做市商仿真结果：拆解“点差毛利 - 逆向选择损失 + 库存漂移运气 = 真实盯市盈亏”
 @dataclass(frozen=True)
 class MarketMakingSimResult:
-    """简化做市商仿真结果，精确拆解：点差毛利 - 逆向选择损失 + 库存漂移运气 = 真实盯市盈亏。"""
-
     steps: int
     noise_fills: int                     # 散户/噪声单成交次数（做市商盈利来源）
     informed_fills: int                  # 知情交易者扫单次数（逆向选择亏损来源）
@@ -108,6 +109,14 @@ class MarketMakingSimResult:
     mark_to_market_pnl_usd: float        # 真实盯市总盈亏 = net_edge_usd + inventory_drift_pnl_usd
 
 
+"""
+运行极简做市仿真，直观演示：点差收益 vs 逆向选择（Adverse Selection）与库存风险。
+
+每一步：
+- 做市商围绕当前认知价 fair 挂买单 (fair - half_spread) 和卖单 (fair + half_spread)。
+- 若来的是【噪声交易者】：50% 买、50% 卖，按你的挂单价成交，你稳赚 half_spread。
+- 若来的是【知情交易者】：先一步知道真实概率跳变 ±news_jump_size，会在撤单前瞬间扫光旧挂单，随后公允价更新。
+"""
 def simulate_naive_market_maker(
     initial_fair_prob: float = 0.50,
     half_spread: float = 0.02,
@@ -117,15 +126,6 @@ def simulate_naive_market_maker(
     steps: int = 200,
     seed: int = 42,
 ) -> MarketMakingSimResult:
-    """运行极简做市仿真，直观演示：点差收益 vs 逆向选择（Adverse Selection）与库存风险。
-
-    每一步：
-    - 做市商围绕当前认知价 fair 挂买单 (fair - half_spread) 和卖单 (fair + half_spread)。
-    - 若来的是【噪声交易者（Noise Trader）】：50% 买、50% 卖，按你的挂单价成交，你稳赚 half_spread。
-    - 若来的是【知情交易者（Informed Trader）】：他先一步知道真实概率跳变了 ±news_jump_size，
-      如果真实价向上跳变，他立刻扫走你的卖单（你卖便宜了）；如果向下跳变，他立刻砸穿你的买单（你买贵了）！
-      随后市场公允价更新到新水平。
-    """
     rng = random.Random(seed)
     fair = initial_fair_prob
     cash = 0.0
@@ -170,7 +170,10 @@ def simulate_naive_market_maker(
                 gross_spread_earned += (ask - fair) * order_size
             noise_fills += 1
 
-    # 盯市总盈亏（Mark-to-Market PnL）= 现金变化 + 期末库存按当前公允价估值
+    """
+    盯市总盈亏（Mark-to-Market PnL）= 现金变化 + 期末库存按当前公允价估值。
+    其中纯交易边际 = 点差毛利 - 逆向选择损失，库存漂移则是未对冲库存随市场涨跌的运气盈亏。
+    """
     mtm_pnl = cash + inventory * fair
     net_edge = gross_spread_earned - adverse_loss
     inventory_drift = mtm_pnl - net_edge

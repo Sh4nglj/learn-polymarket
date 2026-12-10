@@ -1,4 +1,4 @@
-"""Polymarket 套利策略与量化基础计算器。"""
+# Polymarket 套利策略与量化基础计算器
 
 from polyarb.strategies.binary import (
     detect_binary_long_arb,

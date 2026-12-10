@@ -1,4 +1,5 @@
-"""Rich 终端 CLI：零基础学习 Polymarket 套利的一站式命令行实验室。
+"""
+Rich 终端 CLI：零基础学习 Polymarket 套利的一站式命令行实验室。
 
 常用命令：
 - `polyarb demo`     ：离线一键演示全套策略（含卖一幻觉 vs L2 VWAP 滑点 vs 费率 vs 单腿风险）
@@ -111,12 +112,13 @@ def _render_orderbook_table(book: OrderBook, label: str = "") -> Table:
     return table
 
 
+# 离线一键演示全套策略：单市场、NegRisk、跨市场逻辑约束及单腿风险对比
 @app.command()
 def demo(
     fee_mode: str = typer.Option("zero", help="费率模式: zero / flat_bps / polymarket_quadratic"),
     gas_usd: float = typer.Option(0.02, help="单次套利估算链上 Gas（USDC）"),
 ) -> None:
-    """离线一键演示全套策略：单市场、NegRisk、跨市场逻辑约束及单腿风险对比。"""
+    # 1. 加载本地离线教学样本（data/fixtures/sample_markets.json + sample_rules.yaml）与费用模型
     dataset = load_offline_dataset()
     fees = _build_fee_model(fee_mode, flat_bps=15.0, quad_rate=0.04, gas_usd=gas_usd)
 
@@ -129,6 +131,7 @@ def demo(
         )
     )
 
+    # 2. 依次运行三大套利扫描器：单市场、NegRisk 多选一、跨市场逻辑约束
     binary_opps = scan_binary_markets(dataset.binary_markets, dataset.books, fee_model=fees, now=dataset.timestamp)
     negrisk_opps = scan_negrisk_events(dataset.negrisk_events, dataset.books, fee_model=fees, now=dataset.timestamp)
     logical_opps = detect_logical_arbs(
@@ -172,6 +175,7 @@ def demo(
         )
 
 
+# 查看单个代币的 L2 订单簿，并模拟吃单计算 VWAP 滑点
 @app.command()
 def book(
     token_id: str = typer.Option("tok_fomc_yes", help="查看的 token_id（默认使用离线样本 tok_fomc_yes）"),
@@ -179,10 +183,11 @@ def book(
     buy_shares: float = typer.Option(70.0, help="模拟主动买入的份数，用来演示 L2 逐档吃单与 VWAP 滑点"),
     proxy: Optional[str] = typer.Option(None, help="可选 HTTP 代理，如 http://127.0.0.1:7890"),
 ) -> None:
-    """查看单个代币的 L2 订单簿，并模拟吃单计算 VWAP 滑点。"""
+    # 1. 根据 --live 开关决定从真实 CLOB API 拉盘口，还是读取本地离线样本
     if live:
         client = ClobRestClient(proxy=proxy)
         try:
+            # asyncio.run(...) 用于在同步的 CLI 函数里启动异步网络请求协程
             ob = asyncio.run(client.fetch_orderbook(token_id))
         except Exception as exc:
             console.print(f"[bold red]拉取真实盘口失败：{exc}[/bold red]")
@@ -196,6 +201,7 @@ def book(
             raise typer.Exit(code=1)
         ob = dataset.books[token_id]
 
+    # 2. 展示 L2 盘口并模拟主动买入 buy_shares 份，算出真实 VWAP 滑点
     console.print(_render_orderbook_table(ob))
     fill = simulate_market_order(ob, Side.BUY, buy_shares)
     if fill.filled_shares == 0:
@@ -215,6 +221,7 @@ def book(
     )
 
 
+# 连接 Polymarket 公开只读 API 扫描真实市场套利机会（零钱包、零下单风险）
 @app.command()
 def scan(
     mode: str = typer.Option("rest", help="实时模式：rest（单次/轮询快照）或 ws（WebSocket 实时流）"),
@@ -223,10 +230,10 @@ def scan(
     fee_mode: str = typer.Option("zero", help="费率模式: zero / flat_bps / polymarket_quadratic"),
     proxy: Optional[str] = typer.Option(None, help="可选 HTTP 代理（Gamma/CLOB REST）"),
 ) -> None:
-    """连接 Polymarket 公开只读 API 扫描真实市场套利机会（零钱包、零下单风险）。"""
     fees = _build_fee_model(fee_mode, flat_bps=10.0, quad_rate=0.02, gas_usd=0.02)
 
     async def _run() -> None:
+        # 第一步：用 Gamma API 获取活跃市场目录与对应的 yes/no token_id
         gamma = GammaClient(proxy=proxy)
         clob = ClobRestClient(proxy=proxy)
         console.print("[cyan]正在通过 Gamma API 拉取活跃市场与 NegRisk 事件...[/cyan]")
@@ -239,6 +246,7 @@ def scan(
             for m in ev.markets:
                 token_ids.extend([m.yes_token_id, m.no_token_id])
 
+        # 第二步：通过 CLOB REST 批量拉取所有代币的初始 L2 订单簿快照
         console.print(
             f"已发现 [bold]{len(markets)}[/bold] 个二元市场、[bold]{len(negrisk_events)}[/bold] 个 NegRisk 事件，"
             f"共 [bold]{len(set(token_ids))}[/bold] 个结果代币，正在拉取 CLOB L2 盘口..."
@@ -285,6 +293,7 @@ def scan(
         raise typer.Exit(code=1)
 
 
+# 录制真实 Polymarket WebSocket 盘口流为 JSONL，供日后离线回放与策略调试
 @app.command()
 def record(
     output: Path = typer.Option(Path("data/recordings/session.jsonl"), help="录制输出 JSONL 文件路径"),
@@ -292,15 +301,16 @@ def record(
     duration: float = typer.Option(30.0, help="录制时长（秒）"),
     proxy: Optional[str] = typer.Option(None, help="可选 HTTP 代理（用于初始 Gamma/CLOB 快照）"),
 ) -> None:
-    """录制真实 Polymarket WebSocket 盘口流为 JSONL，供日后离线回放与策略调试。"""
 
     async def _run() -> None:
+        # 1. 拉取市场与初始 REST 快照作为回放起点（book_snapshot）
         gamma = GammaClient(proxy=proxy)
         clob = ClobRestClient(proxy=proxy)
         markets = await gamma.fetch_active_markets(limit=limit)
         token_ids = [tid for m in markets for tid in (m.yes_token_id, m.no_token_id)]
         initial_books = await clob.fetch_orderbooks_batch(token_ids)
 
+        # 2. 把录制器挂到 LocalOrderBookStore 上：每次收到快照或 WS 增量，自动追加写入 JSONL 文件
         recorder = JsonlRecorder(output)
         store = LocalOrderBookStore(recorder=recorder)
         store.seed_books(initial_books)
@@ -317,6 +327,7 @@ def record(
         raise typer.Exit(code=1)
 
 
+# 在纸面模拟盘中回放 JSONL 行情流，体验滑点、锁仓与单腿风险对真实收益的影响
 @app.command()
 def replay(
     file: Path = typer.Option(DEFAULT_REPLAY_PATH, help="要回放的 JSONL 行情流文件（默认内置教学样本）"),
@@ -326,7 +337,7 @@ def replay(
     miss_prob: float = typer.Option(0.20, help="开启单腿风险时，额外腿失手概率"),
     instant_merge: bool = typer.Option(True, help="是否假设支持链上 CTF Merge 即时回笼本金"),
 ) -> None:
-    """在纸面模拟盘中回放 JSONL 行情流，体验滑点、锁仓与单腿风险对真实收益的影响。"""
+    # 1. 加载离线市场元数据/规则，并初始化纸面模拟账户（设置初始本金、是否即时 Merge、单腿失手概率）
     dataset = load_offline_dataset()
     fees = _build_fee_model(fee_mode, flat_bps=15.0, quad_rate=0.04, gas_usd=0.02)
     account = PaperAccount(
@@ -335,11 +346,13 @@ def replay(
         leg_risk=LegRiskConfig(enabled=leg_risk, miss_prob_per_extra_leg=miss_prob, seed=42),
     )
 
+    # 2. 定义回调扫描器：ReplayEngine 每更新一帧盘口就调用一次 _scanner 寻找套利机会
     def _scanner(books: dict[str, OrderBook], ts: datetime) -> list[ArbOpportunity]:
         opps = scan_binary_markets(dataset.binary_markets, books, fee_model=fees, now=ts)
         opps += detect_logical_arbs(dataset.logical_rules, dataset.markets_by_id, books, fee_model=fees, now=ts)
         return opps
 
+    # 3. 启动回放引擎，逐帧推进盘口并生成最终战报
     engine = ReplayEngine(account=account, scanner=_scanner, cooldown_seconds=5.0)
     report = engine.replay_file(file, settle_at_end=True)
 
@@ -383,6 +396,7 @@ def replay(
     console.print(trade_table)
 
 
+# 计算二元预测市场正期望下注（+EV）的凯利最优仓位
 @app.command()
 def kelly(
     prob: float = typer.Option(0.65, help="你估计的事件真实发生概率 q（0~1）"),
@@ -390,7 +404,7 @@ def kelly(
     bankroll: float = typer.Option(1000.0, help="总资金池（USDC）"),
     mult: float = typer.Option(0.5, help="凯利折扣系数（推荐 0.5 半凯利或 0.25 四分之一凯利）"),
 ) -> None:
-    """计算二元预测市场正期望下注（+EV）的凯利最优仓位。"""
+    # 直接调用策略模块的二元凯利计算器
     res = kelly_binary_bet(prob, price, bankroll, kelly_multiplier=mult)
     color = "bold green" if res.has_positive_edge else "bold red"
     console.print(
@@ -405,13 +419,14 @@ def kelly(
     )
 
 
+# 运行极简做市仿真，对比“平静市场”与“新闻频发市场”的逆向选择冲击
 @app.command(name="mm-sim")
 def mm_sim(
     half_spread: float = typer.Option(0.02, help="单边挂单半价差（如 0.02 表示买卖价差共 4 美分）"),
     informed_prob: float = typer.Option(0.15, help="知情交易者出现概率（越高说明逆向选择越惨烈）"),
     steps: int = typer.Option(200, help="仿真步数"),
 ) -> None:
-    """运行极简做市仿真，对比“平静市场”与“新闻频发市场”的逆向选择冲击。"""
+    # 用相同随机种子运行两组对照实验：低知情单比例 (2%) vs 高知情单比例 (默认 15%)
     calm = simulate_naive_market_maker(half_spread=half_spread, informed_flow_prob=0.02, steps=steps, seed=42)
     toxic = simulate_naive_market_maker(half_spread=half_spread, informed_flow_prob=informed_prob, steps=steps, seed=42)
 

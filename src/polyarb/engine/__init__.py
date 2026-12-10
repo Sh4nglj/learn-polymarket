@@ -1,4 +1,4 @@
-"""模拟撮合、费率、单腿风险与纸面交易引擎。"""
+# 模拟撮合、费率、单腿风险与纸面交易引擎
 
 from polyarb.engine.fees import FeeModel, FeeMode, annualize_return
 from polyarb.engine.leg_risk import LegRiskConfig, LegRiskOutcome, MonteCarloSummary, run_leg_risk_monte_carlo, simulate_leg_risk_execution

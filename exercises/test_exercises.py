@@ -1,4 +1,4 @@
-"""练手关卡自动判题测试集（运行 `uv run pytest exercises/` 验收你的代码）。"""
+# 练手关卡自动判题测试集（运行 `uv run pytest exercises/` 验收你的代码）
 
 from __future__ import annotations
 

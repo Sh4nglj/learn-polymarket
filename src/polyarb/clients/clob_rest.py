@@ -1,4 +1,5 @@
-"""CLOB REST 只读客户端：获取 Polymarket 实时 L2 订单簿快照。
+"""
+CLOB REST 只读客户端：获取 Polymarket 实时 L2 订单簿快照。
 
 CLOB（Central Limit Order Book，中央限价订单簿）是 Polymarket 的核心撮合引擎。
 注意一个真实的工程坑：
@@ -18,9 +19,8 @@ from polyarb.models import OrderBook
 CLOB_REST_BASE_URL = "https://clob.polymarket.com"
 
 
+# CLOB REST 公开行情只读客户端
 class ClobRestClient:
-    """CLOB REST 公开行情只读客户端。"""
-
     def __init__(
         self,
         base_url: str = CLOB_REST_BASE_URL,
@@ -39,21 +39,23 @@ class ClobRestClient:
             headers={"User-Agent": "learn-polymarket/0.1 (educational-readonly)"},
         )
 
+    # 获取单个 token_id 的 L2 订单簿快照
     async def fetch_orderbook(self, token_id: str) -> OrderBook:
-        """获取单个 token_id 的 L2 订单簿快照。"""
         async with self._make_client() as client:
             resp = await client.get("/book", params={"token_id": token_id})
             resp.raise_for_status()
             data = resp.json()
         return _parse_clob_book_payload(token_id, data)
 
+    # 批量拉取多个 token_id 的 L2 订单簿（使用 POST /books 降低请求次数与延迟）
     async def fetch_orderbooks_batch(self, token_ids: list[str], chunk_size: int = 50) -> dict[str, OrderBook]:
-        """批量拉取多个 token_id 的 L2 订单簿（使用 POST /books 降低请求次数与延迟）。"""
         books: dict[str, OrderBook] = {}
+        # dict.fromkeys(...) 是 Python 常用的“去重且保持原顺序”技巧
         unique_ids = list(dict.fromkeys(token_ids))
         if not unique_ids:
             return books
 
+        # 复用同一个 HTTP 连接分批发送 POST /books，避免一次传过多 token 超出接口限制
         async with self._make_client() as client:
             for start in range(0, len(unique_ids), chunk_size):
                 chunk = unique_ids[start : start + chunk_size]
@@ -62,19 +64,20 @@ class ClobRestClient:
                 resp.raise_for_status()
                 items = resp.json()
                 for item in items:
+                    # 不同版本的 CLOB 返回可能用 asset_id 或 token_id 标识代币
                     tid = str(item.get("asset_id") or item.get("token_id") or "")
                     if tid:
                         books[tid] = _parse_clob_book_payload(tid, item)
         return books
 
 
+# 将 CLOB `/book` 或 `/books` 响应条目解析为有序 OrderBook
 def _parse_clob_book_payload(token_id: str, payload: dict[str, Any]) -> OrderBook:
-    """将 CLOB `/book` 或 `/books` 响应条目解析为有序 OrderBook。"""
     ts = datetime.now(timezone.utc)
     raw_ts = payload.get("timestamp")
     if raw_ts is not None:
         try:
-            # Polymarket timestamp 可能是毫秒或秒级 Unix 时间戳字符串
+            # Polymarket timestamp 可能是毫秒（13 位，> 1e12）或秒级（10 位）Unix 时间戳
             val = float(raw_ts)
             if val > 1e12:
                 val /= 1000.0

@@ -1,4 +1,5 @@
-"""Gamma API 只读客户端：用于发现 Polymarket 上的活跃事件与二元/NegRisk 市场元数据。
+"""
+Gamma API 只读客户端：用于发现 Polymarket 上的活跃事件与二元/NegRisk 市场元数据。
 
 Polymarket API 分工（新手必懂）：
 - Gamma API（gamma-api.polymarket.com）：提供“商品目录”——市场问题文本、截止日期、
@@ -21,8 +22,8 @@ from polyarb.models import BinaryMarket, NegRiskEvent
 GAMMA_BASE_URL = "https://gamma-api.polymarket.com"
 
 
+# Gamma API 经常把列表字段编码成 JSON 字符串（如 '["Yes","No"]'），这里做兼容解析
 def _parse_json_list(raw: Any) -> list[str]:
-    """Gamma API 经常把列表字段编码成 JSON 字符串（如 '["Yes","No"]'），这里做兼容解析。"""
     if isinstance(raw, list):
         return [str(x) for x in raw]
     if isinstance(raw, str):
@@ -35,6 +36,7 @@ def _parse_json_list(raw: Any) -> list[str]:
     return []
 
 
+# 将 ISO 格式时间字符串转为带时区的 datetime；把末尾 "Z" 替换为 "+00:00" 便于统一解析，异常时返回 None
 def _parse_iso_dt(raw: Any) -> datetime | None:
     if not raw or not isinstance(raw, str):
         return None
@@ -44,12 +46,12 @@ def _parse_iso_dt(raw: Any) -> datetime | None:
         return None
 
 
+# 将 Gamma 返回的单条市场字典解析为 BinaryMarket；若缺少成对 token_id 则返回 None
 def parse_binary_market(
     raw: dict[str, Any],
     event_id: str | None = None,
     event_title: str | None = None,
 ) -> BinaryMarket | None:
-    """将 Gamma 返回的单条市场字典解析为 BinaryMarket；非标准 YES/NO 或无 token_id 时返回 None。"""
     token_ids = _parse_json_list(raw.get("clobTokenIds"))
     outcomes = _parse_json_list(raw.get("outcomes"))
     if len(token_ids) < 2:
@@ -77,9 +79,8 @@ def parse_binary_market(
     )
 
 
+# Gamma 公开元数据只读客户端（支持 HTTP 代理与超时配置）
 class GammaClient:
-    """Gamma 公开元数据只读客户端（支持 HTTP 代理与超时配置）。"""
-
     def __init__(
         self,
         base_url: str = GAMMA_BASE_URL,
@@ -90,6 +91,7 @@ class GammaClient:
         self.timeout = timeout
         self.proxy = proxy
 
+    # 构造异步 HTTP 客户端（需配合 async with 使用，确保请求结束后自动关闭连接）
     def _make_client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             base_url=self.base_url,
@@ -98,8 +100,8 @@ class GammaClient:
             headers={"User-Agent": "learn-polymarket/0.1 (educational-readonly)"},
         )
 
+    # 拉取活跃且开启订单簿的二元市场列表（按成交量降序，便于观察高流动性盘口）
     async def fetch_active_markets(self, limit: int = 30) -> list[BinaryMarket]:
-        """拉取活跃且开启订单簿的二元市场列表（按成交量降序，便于观察高流动性盘口）。"""
         params = {
             "active": "true",
             "closed": "false",
@@ -107,6 +109,7 @@ class GammaClient:
             "order": "volumeNum",
             "ascending": "false",
         }
+        # async with + await 异步等待响应；raise_for_status() 会在 HTTP 非 2xx 时抛出异常
         async with self._make_client() as client:
             resp = await client.get("/markets", params=params)
             resp.raise_for_status()
@@ -114,6 +117,7 @@ class GammaClient:
 
         markets: list[BinaryMarket] = []
         for item in payload:
+            # 未开启 CLOB 订单簿的市场无法查盘口，直接跳过
             if item.get("enableOrderBook") is False:
                 continue
             mkt = parse_binary_market(item)
@@ -121,8 +125,8 @@ class GammaClient:
                 markets.append(mkt)
         return markets
 
+    # 拉取活跃的 NegRisk 多选一互斥事件及其下属子市场
     async def fetch_negrisk_events(self, limit: int = 20) -> list[NegRiskEvent]:
-        """拉取活跃的 NegRisk 多选一互斥事件及其下属子市场。"""
         params = {
             "active": "true",
             "closed": "false",
@@ -138,10 +142,12 @@ class GammaClient:
         events: list[NegRiskEvent] = []
         for ev in payload:
             raw_markets = ev.get("markets") or []
+            # 只保留标记为 negRisk 且至少包含 2 个子选项的事件
             if not ev.get("negRisk") or len(raw_markets) < 2:
                 continue
             ev_id = str(ev.get("id") or "")
             ev_title = str(ev.get("title") or "")
+            # :=（海象运算符）在列表推导式里边解析边赋值给 m，过滤出开启盘口且仍活跃的子市场
             parsed_mkts = [
                 m
                 for raw_m in raw_markets
@@ -151,7 +157,7 @@ class GammaClient:
             ]
             if len(parsed_mkts) < 2:
                 continue
-            # 启发式判断：若存在 Other/Field 或未开启“允许补充新选项”，仍需用户在实盘人工核对规则！
+            # 启发式判断：若存在 Other 兜底或未开启“允许补充新选项”，实盘仍需人工核对规则
             has_other = any("other" in (m.outcome_name or "").lower() for m in parsed_mkts)
             is_exhaustive = has_other or not bool(ev.get("negRiskAugmented", False))
             events.append(

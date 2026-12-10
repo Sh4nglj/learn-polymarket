@@ -1,4 +1,5 @@
-"""单腿成交风险（Leg Risk / Execution Risk）模拟器。
+"""
+单腿成交风险（Leg Risk / Execution Risk）模拟器。
 
 为什么“理论无风险套利”在实盘里依然会亏钱？
 因为 Polymarket CLOB 的多笔订单【不是原子成交（Non-Atomic）】的！
@@ -23,9 +24,8 @@ from pydantic import BaseModel, Field
 from polyarb.models import ArbOpportunity, OrderBook, Side
 
 
+# 单腿风险仿真参数
 class LegRiskConfig(BaseModel):
-    """单腿风险仿真参数。"""
-
     enabled: bool = True
     miss_prob_per_extra_leg: float = Field(
         default=0.15,
@@ -46,10 +46,9 @@ class LegRiskConfig(BaseModel):
     seed: int | None = Field(default=42, description="随机种子，确保教学实验完全可复现")
 
 
+# 单次执行仿真结果
 @dataclass(frozen=True)
 class LegRiskOutcome:
-    """单次执行仿真结果。"""
-
     all_legs_filled: bool
     failed_leg_count: int
     recovery_action: str  # "none" / "unwind" / "chase"
@@ -58,10 +57,9 @@ class LegRiskOutcome:
     note: str
 
 
+# 多次蒙特卡洛仿真汇总统计
 @dataclass(frozen=True)
 class MonteCarloSummary:
-    """多次蒙特卡洛仿真汇总统计。"""
-
     trials: int
     success_rate: float           # 全部腿完整成交的比例
     expected_pnl_usd: float       # 考虑单腿风险后的真实平均收益（EV）
@@ -71,14 +69,15 @@ class MonteCarloSummary:
     is_positive_ev: bool          # 扣掉单腿风险后，这笔套利是否还值得做
 
 
+# 对单次套利机会进行一次带单腿风险的执行仿真
 def simulate_leg_risk_execution(
     opportunity: ArbOpportunity,
     books: dict[str, OrderBook] | None = None,
     config: LegRiskConfig | None = None,
     rng: random.Random | None = None,
 ) -> LegRiskOutcome:
-    """对单次套利机会进行一次带单腿风险的执行仿真。"""
     cfg = config or LegRiskConfig()
+    # 关闭单腿风险、失手率为 0 或只有 1 条腿时，直接按理想净利润成交
     if not cfg.enabled or cfg.miss_prob_per_extra_leg <= 0.0 or len(opportunity.legs) <= 1:
         return LegRiskOutcome(
             all_legs_filled=True,
@@ -90,7 +89,7 @@ def simulate_leg_risk_execution(
         )
 
     gen = rng or random.Random(cfg.seed)
-    # 假设第一条腿先成交，其余 N-1 条腿各自独立面临被抢跑失手的概率
+    # 假设第 0 条腿先成交，其余 N-1 条腿各自独立以 miss_prob 概率被抢跑（伯努利试验）
     filled_legs = [opportunity.legs[0]]
     missed_legs = []
     for leg in opportunity.legs[1:]:
@@ -122,18 +121,15 @@ def simulate_leg_risk_execution(
             note=f"{len(missed_legs)} 条腿失手，加价追单多花 ${extra_cost:.4f}",
         )
 
-    # unwind（平仓止损）：把已成交的腿反向平回盘口
+    # unwind（平仓止损）：把已成交的腿反向平回盘口，直接承担价差、不利跳动与双边手续费亏损
     unwind_loss = 0.0
     for leg in filled_legs:
         book = books.get(leg.token_id) if books else None
-        # 如果能拿到当前盘口，平仓损失 = 买卖价差 + 冲击成本（adverse_move）
         spread = (book.spread if (book and book.spread is not None) else 0.01)
         if leg.side == Side.BUY:
-            # 刚在 vwap 买入，现在只能以更低的 bid - adverse_move 卖掉
             loss_per_share = max(spread, 0.005) + cfg.adverse_move_per_share
         else:
             loss_per_share = max(spread, 0.005) + cfg.adverse_move_per_share
-        # 再加上双边手续费损失
         unwind_loss += leg.shares * loss_per_share + 2.0 * leg.fee_usd
 
     realized = -unwind_loss
@@ -147,15 +143,16 @@ def simulate_leg_risk_execution(
     )
 
 
+# 运行蒙特卡洛实验，评估单腿风险下的真实期望收益（Expected Value）
 def run_leg_risk_monte_carlo(
     opportunity: ArbOpportunity,
     books: dict[str, OrderBook] | None = None,
     config: LegRiskConfig | None = None,
     trials: int = 500,
 ) -> MonteCarloSummary:
-    """运行蒙特卡洛实验，评估单腿风险下的真实期望收益（Expected Value）。"""
     if trials <= 0:
         raise ValueError("trials 必须大于 0")
+    # 固定随机种子保证教学实验可复现，重复 trials 次用样本均值逼近真实 EV
     cfg = config or LegRiskConfig()
     rng = random.Random(cfg.seed)
 

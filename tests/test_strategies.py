@@ -1,4 +1,4 @@
-"""测试单市场、NegRisk、跨市场逻辑套利以及凯利/做市模块。"""
+# 测试单市场、NegRisk、跨市场逻辑套利以及凯利/做市模块
 
 from __future__ import annotations
 

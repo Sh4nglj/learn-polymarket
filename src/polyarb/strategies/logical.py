@@ -1,4 +1,5 @@
-"""声明式跨市场逻辑/组合套利（Combinatorial / Logical Arbitrage）。
+"""
+声明式跨市场逻辑/组合套利（Combinatorial / Logical Arbitrage）。
 
 用最基础的概率论不等式，跨越不同市场寻找“超级复制套利（Super-Replicating Arbitrage）”：
 
@@ -34,35 +35,37 @@ from polyarb.engine.matcher import max_profitable_shares_for_buy_bundle
 from polyarb.models import ArbOpportunity, BinaryMarket, OrderBook, Side, TradeLeg
 
 
+# 单条声明式逻辑约束规则（可在 YAML 中编写）
 class LogicalRule(BaseModel):
-    """单条声明式逻辑约束规则（可在 YAML 中编写）。"""
-
     id: str
+    # Literal[...] 限定 kind 字段只允许这三种字符串，写错时 Pydantic 会立即报错提醒
     kind: Literal["implies", "monotonic_ladder", "mutually_exclusive"]
     description: str = ""
     # implies 专用：strict_market_id => broad_market_id（例如 BTC>120k => BTC>100k）
     strict_market_id: str | None = None
     broad_market_id: str | None = None
-    # monotonic_ladder 专用：按“条件从严到宽（事件概率由低到高）”排列的 market_id 列表
-    # 例如 [btc_gt_150k, btc_gt_120k, btc_gt_100k]，任意靠前的项都蕴含靠后的项
+    """
+    monotonic_ladder 专用：按“条件从严到宽（事件概率由低到高）”排列的 market_id 列表。
+    例如 [btc_gt_150k, btc_gt_120k, btc_gt_100k]，任意靠前的项都蕴含靠后的项。
+    """
     ladder_market_ids: list[str] = Field(default_factory=list)
     # mutually_exclusive 专用：两两互斥的 market_id 列表
     exclusive_market_ids: list[str] = Field(default_factory=list)
     oracle_note: str = "请务必核对两个市场的结算规则、截止时间与数据源（UMA Oracle 风险）是否完全一致。"
 
 
+# YAML 规则文件顶层结构
 class LogicalRuleSet(BaseModel):
-    """YAML 规则文件顶层结构。"""
-
     rules: list[LogicalRule] = Field(default_factory=list)
 
 
+# 从 YAML 文件加载声明式跨市场逻辑约束规则（空文件兜底为空字典再校验）
 def load_logical_rules(yaml_path: str | Path) -> LogicalRuleSet:
-    """从 YAML 文件加载声明式跨市场逻辑约束规则。"""
     raw = yaml.safe_load(Path(yaml_path).read_text(encoding="utf-8")) or {}
     return LogicalRuleSet.model_validate(raw)
 
 
+# 检查单个蕴含对 strict_mkt (A) => broad_mkt (B)：买宽松条件的 YES(B) + 买严格条件的 NO(A)
 def _check_implication_pair(
     rule_id: str,
     strict_mkt: BinaryMarket,
@@ -73,7 +76,6 @@ def _check_implication_pair(
     oracle_note: str,
     ts: datetime,
 ) -> ArbOpportunity | None:
-    """检查单个蕴含对 strict_mkt (A) => broad_mkt (B)：买 YES(B) + 买 NO(A)。"""
     broad_yes_book = books.get(broad_mkt.yes_token_id)
     strict_no_book = books.get(strict_mkt.no_token_id)
     if broad_yes_book is None or strict_no_book is None:
@@ -82,6 +84,7 @@ def _check_implication_pair(
         return None
 
     naive_edge = 1.0 - (broad_yes_book.best_ask + strict_no_book.best_ask)
+    # 无论世界怎么演变，保底回款至少是 $1.00（落在中间状态时甚至能拿到 $2.00）
     shares, fills = max_profitable_shares_for_buy_bundle(
         books=[broad_yes_book, strict_no_book],
         target_payout_per_share=1.0,
@@ -100,6 +103,7 @@ def _check_implication_pair(
         return None
 
     roi = net_profit / capital
+    # 跨市场组合无法提前 Merge，资金锁仓天数取决于两个市场中较晚结算的那一个（max(end_dates)）
     end_dates = [d for d in (strict_mkt.end_date, broad_mkt.end_date) if d is not None]
     days = max((max(end_dates) - ts).total_seconds() / 86400.0, 0.0) if end_dates else None
     apy = annualize_return(roi, days) if (days is not None and days > 0) else None
@@ -150,6 +154,7 @@ def _check_implication_pair(
     )
 
 
+# 检查互斥对 (A ∩ B = ∅)：买 NO(A) + 买 NO(B)，保底拿回 $1.00
 def _check_mutual_exclusion_pair(
     rule_id: str,
     mkt_a: BinaryMarket,
@@ -160,7 +165,6 @@ def _check_mutual_exclusion_pair(
     oracle_note: str,
     ts: datetime,
 ) -> ArbOpportunity | None:
-    """检查互斥对 (A ∩ B = ∅)：买 NO(A) + 买 NO(B)，保底拿回 $1.00。"""
     no_a_book = books.get(mkt_a.no_token_id)
     no_b_book = books.get(mkt_b.no_token_id)
     if no_a_book is None or no_b_book is None:
@@ -237,6 +241,7 @@ def _check_mutual_exclusion_pair(
     )
 
 
+# 按声明式规则集检测全部跨市场逻辑套利机会
 def detect_logical_arbs(
     rule_set: LogicalRuleSet,
     markets_by_id: dict[str, BinaryMarket],
@@ -245,7 +250,6 @@ def detect_logical_arbs(
     min_profit_usd: float = 0.01,
     now: datetime | None = None,
 ) -> list[ArbOpportunity]:
-    """按声明式规则集检测全部跨市场逻辑套利机会。"""
     fees = fee_model or FeeModel()
     ts = now or datetime.now(timezone.utc)
     found: list[ArbOpportunity] = []
@@ -264,6 +268,7 @@ def detect_logical_arbs(
                     found.append(opp)
 
         elif rule.kind == "monotonic_ladder":
+            # 阶梯单调性自动展开：对于 [最严, 较严, 较宽, 最宽]，任意 i < j 都满足 ladder[i] => ladder[j]
             ids = rule.ladder_market_ids
             for i in range(len(ids)):
                 for j in range(i + 1, len(ids)):
@@ -277,6 +282,7 @@ def detect_logical_arbs(
                             found.append(opp)
 
         elif rule.kind == "mutually_exclusive":
+            # 两两互斥展开：列表中任意两个市场 (i < j) 都不能同时为 YES
             ids = rule.exclusive_market_ids
             for i in range(len(ids)):
                 for j in range(i + 1, len(ids)):
