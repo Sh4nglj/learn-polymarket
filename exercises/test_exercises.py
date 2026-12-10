@@ -10,6 +10,7 @@ from exercises.ex03_negrisk_arb import solve_negrisk_top_arb
 from exercises.ex04_logical_arb import detect_implication_violation
 from exercises.ex05_leg_risk_ev import evaluate_leg_risk_ev
 from exercises.ex06_kelly_sizing import compute_fractional_kelly_stake
+from exercises.ex07_orderbook_delta import MiniOrderBookStore
 
 
 def test_ex01_sort_and_vwap() -> None:
@@ -90,3 +91,47 @@ def test_ex06_kelly_sizing() -> None:
     assert ev2 < 0
     assert full_k2 == 0.0
     assert stake2 == 0.0
+
+
+def test_ex07_orderbook_delta_state_machine() -> None:
+    store = MiniOrderBookStore()
+
+    # 1. 心跳文本与非法 JSON 必须安全忽略
+    assert store.apply_ws_message("PONG") == []
+    assert store.apply_ws_message("{invalid json") == []
+
+    # 2. 全量快照：自动过滤 size=0 脏数据并按买盘降序 / 卖盘升序排列
+    touched = store.apply_ws_message(
+        {
+            "event_type": "book",
+            "asset_id": "tok_yes",
+            "bids": [{"price": "0.40", "size": "50"}, {"price": "0.45", "size": "30"}, {"price": "0.42", "size": "0"}],
+            "asks": [{"price": "0.52", "size": "80"}, {"price": "0.48", "size": "40"}],
+        }
+    )
+    assert touched == ["tok_yes"]
+    assert store.books["tok_yes"]["bids"] == [(0.45, 30.0), (0.40, 50.0)]
+    assert store.books["tok_yes"]["asks"] == [(0.48, 40.0), (0.52, 80.0)]
+
+    # 3. 增量更新：插入更优卖一、更新同价位挂单、size=0 删档，并兼容批量列表与去重保序
+    touched2 = store.apply_ws_message(
+        [
+            {
+                "event_type": "price_change",
+                "price_changes": [
+                    {"asset_id": "tok_yes", "side": "SELL", "price": "0.46", "size": "25"},
+                    {"asset_id": "tok_yes", "side": "BUY", "price": "0.45", "size": "0"},
+                    {"asset_id": "tok_no", "side": "SELL", "price": "0.53", "size": "60"},
+                ],
+            },
+            {
+                "event_type": "price_change",
+                "asset_id": "tok_yes",
+                "changes": [{"side": "SELL", "price": "0.48", "size": "15"}],
+            },
+        ]
+    )
+    assert touched2 == ["tok_yes", "tok_no"]
+    assert store.books["tok_yes"]["bids"] == [(0.40, 50.0)]
+    assert store.books["tok_yes"]["asks"] == [(0.46, 25.0), (0.48, 15.0), (0.52, 80.0)]
+    assert store.books["tok_no"]["asks"] == [(0.53, 60.0)]
